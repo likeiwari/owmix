@@ -10,6 +10,7 @@
     <TextBlock Text="Password (at least 6 characters)"/>
     <PasswordBox x:Name="Pass" Padding="8" Margin="0,5,0,18"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button Content="Resend email" Click="Resend" Background="#3E5063"/>
       <Button Content="Create account" Click="Register" Background="#3E5063"/>
       <Button Content="Sign in" Click="Go" Background="#237FD6"/>
     </StackPanel>
