@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -17,6 +18,11 @@ public partial class MainWindow : Window
     DateTimeOffset? deadline;
     int remaining;
     bool paused;
+    bool connectionsLocked;
+    sealed record PlayerEntry(string Id, string Nickname, bool Approved)
+    {
+        public override string ToString() => Approved ? Nickname : "[PENDING] " + Nickname;
+    }
     public MainWindow()
     {
         InitializeComponent();
@@ -89,8 +95,8 @@ public partial class MainWindow : Window
     }
     async void Restore_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        await Login();
-        if (jwt != null) await RestoreLatestSession();
+        if (jwt == null) await Login();
+        else await RestoreLatestSession();
     });
     async Task RestoreLatestSession()
     {
@@ -126,6 +132,33 @@ public partial class MainWindow : Window
     });
     void CopyBlue_Click(object sender, RoutedEventArgs e) { if (blueLink != null) Clipboard.SetText(blueLink); else MessageBox.Show("Set the public website URL in Settings to copy an invite link."); }
     void CopyRed_Click(object sender, RoutedEventArgs e) { if (redLink != null) Clipboard.SetText(redLink); else MessageBox.Show("Set the public website URL in Settings to copy an invite link."); }
+    PlayerEntry SelectedPlayer() => (BlueList.SelectedItem as PlayerEntry ?? RedList.SelectedItem as PlayerEntry)
+        ?? throw new Exception("Select a player in either team list.");
+    async void RemovePlayer_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var player = SelectedPlayer();
+        using var _ = await Request("PATCH", "/rest/v1/players?id=eq." + player.Id, new { removed_at = DateTimeOffset.UtcNow });
+        Log("Removed " + player.Nickname);
+        await LoadSession();
+    });
+    async void ApprovePlayer_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var player = SelectedPlayer();
+        using var _ = await Request("PATCH", "/rest/v1/players?id=eq." + player.Id, new { approved = true });
+        Log("Approved " + player.Nickname);
+        await LoadSession();
+    });
+    async void Lock_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+        await Update(new { connection_locked = !connectionsLocked }, connectionsLocked ? "New joins unlocked" : "New joins locked"));
+    async void Regenerate_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (sessionId == null) throw new Exception("No active session.");
+        var blue = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        var red = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+        using var _ = await Request("PATCH", "/rest/v1/sessions?id=eq." + sessionId, new { blue_token = blue, red_token = red });
+        blueToken = blue; redToken = red; RefreshLinks();
+        Log("Invitation links regenerated");
+    });
     void Settings_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new SettingsWindow(url ?? "", key ?? "", site ?? "") { Owner = this };
@@ -198,18 +231,23 @@ public partial class MainWindow : Window
         if (sessionId == null) return;
         try
         {
-            using var result = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=phase,timer_deadline,timer_remaining,timer_paused");
+            using var result = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=phase,timer_deadline,timer_remaining,timer_paused,connection_locked");
             if (result.RootElement.GetArrayLength() == 0) return;
             var s = result.RootElement[0];
             Phase.Text = s.GetProperty("phase").GetString()?.ToUpperInvariant();
             paused = s.GetProperty("timer_paused").GetBoolean();
+            connectionsLocked = s.GetProperty("connection_locked").GetBoolean();
+            LockButton.Content = connectionsLocked ? "Unlock New Joins" : "Lock New Joins";
             remaining = s.GetProperty("timer_remaining").ValueKind == JsonValueKind.Number ? s.GetProperty("timer_remaining").GetInt32() : 0;
             deadline = s.GetProperty("timer_deadline").ValueKind == JsonValueKind.String ? s.GetProperty("timer_deadline").GetDateTimeOffset() : null;
-            using var roster = await Request("GET", "/rest/v1/players?session_id=eq." + sessionId + "&removed_at=is.null&select=nickname,side");
+            using var roster = await Request("GET", "/rest/v1/players?session_id=eq." + sessionId + "&removed_at=is.null&select=id,nickname,side,approved");
             BlueList.Items.Clear(); RedList.Items.Clear();
             foreach (var p in roster.RootElement.EnumerateArray())
-                if (p.GetProperty("side").GetString() == "blue") BlueList.Items.Add(p.GetProperty("nickname").GetString());
-                else RedList.Items.Add(p.GetProperty("nickname").GetString());
+            {
+                var entry = new PlayerEntry(p.GetProperty("id").GetString()!, p.GetProperty("nickname").GetString()!, p.GetProperty("approved").GetBoolean());
+                if (p.GetProperty("side").GetString() == "blue") BlueList.Items.Add(entry);
+                else RedList.Items.Add(entry);
+            }
         }
         catch { Connection.Text = "● Connection error"; }
     }
