@@ -1,0 +1,1 @@
+using System.Windows;namespace OWMixDraft;public partial class LoginWindow:Window{public string Email=>Mail.Text;public string Password=>Pass.Password;public LoginWindow(){InitializeComponent();}void Go(object s,RoutedEventArgs e){DialogResult=true;}}

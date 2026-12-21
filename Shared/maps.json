@@ -1,0 +1,8 @@
+[
+ {"id":"kings-row","en":"King's Row","ru":"Королевский путь","mode":"Hybrid","image":"/assets/maps/kings-row.jpg","enabled":true},
+ {"id":"rialto","en":"Rialto","ru":"Риальто","mode":"Escort","image":"/assets/maps/rialto.jpg","enabled":true},
+ {"id":"lijiang-tower","en":"Lijiang Tower","ru":"Башня Лицзян","mode":"Control","image":"/assets/maps/lijiang-tower.jpg","enabled":true},
+ {"id":"colosseo","en":"Colosseo","ru":"Колизей","mode":"Push","image":"/assets/maps/colosseo.jpg","enabled":true},
+ {"id":"midtown","en":"Midtown","ru":"Мидтаун","mode":"Hybrid","image":"/assets/maps/midtown.jpg","enabled":true},
+ {"id":"route-66","en":"Route 66","ru":"Трасса 66","mode":"Escort","image":"/assets/maps/route-66.jpg","enabled":true}
+]

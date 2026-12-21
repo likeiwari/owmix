@@ -1,0 +1,11 @@
+[
+ {"id":"dva","en":"D.Va","ru":"D.Va","role":"Tank","enabled":true}, {"id":"doomfist","en":"Doomfist","ru":"Кулак Смерти","role":"Tank","enabled":true},
+ {"id":"junker-queen","en":"Junker Queen","ru":"Королева Стервятников","role":"Tank","enabled":true}, {"id":"orisa","en":"Orisa","ru":"Ориса","role":"Tank","enabled":true},
+ {"id":"mauga","en":"Mauga","ru":"Мауга","role":"Tank","enabled":true}, {"id":"reinhardt","en":"Reinhardt","ru":"Райнхардт","role":"Tank","enabled":true},
+ {"id":"ashe","en":"Ashe","ru":"Эш","role":"Damage","enabled":true}, {"id":"cassidy","en":"Cassidy","ru":"Кэссиди","role":"Damage","enabled":true},
+ {"id":"echo","en":"Echo","ru":"Эхо","role":"Damage","enabled":true}, {"id":"genji","en":"Genji","ru":"Гэндзи","role":"Damage","enabled":true},
+ {"id":"tracer","en":"Tracer","ru":"Трейсер","role":"Damage","enabled":true}, {"id":"widowmaker","en":"Widowmaker","ru":"Роковая вдова","role":"Damage","enabled":true},
+ {"id":"ana","en":"Ana","ru":"Ана","role":"Support","enabled":true}, {"id":"kiriko","en":"Kiriko","ru":"Кирико","role":"Support","enabled":true},
+ {"id":"lucio","en":"Lúcio","ru":"Лусио","role":"Support","enabled":true}, {"id":"mercy","en":"Mercy","ru":"Ангел","role":"Support","enabled":true},
+ {"id":"moira","en":"Moira","ru":"Мойра","role":"Support","enabled":true}, {"id":"zenyatta","en":"Zenyatta","ru":"Дзенъятта","role":"Support","enabled":true}
+]

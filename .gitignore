@@ -1,0 +1,12 @@
+bin/
+obj/
+node_modules/
+dist/
+.env
+.env.local
+*.user
+AdminApp/appsettings.json
+.dotnet/
+.nuget/
+AdminApp/publish/
+.deploygit/

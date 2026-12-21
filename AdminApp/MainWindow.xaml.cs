@@ -1,0 +1,170 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace OWMixDraft;
+public partial class MainWindow : Window
+{
+    readonly HttpClient http = new();
+    string? url = "https://akstadglucszaxyyazrm.supabase.co";
+    string? key = "sb_publishable_D3C-708-6D4y5zaX1en6Sw_IwA5WDOx";
+    string? site, jwt, adminId, sessionId, sessionCode, blueToken, redToken, blueLink, redLink;
+    DateTimeOffset? deadline;
+    int remaining;
+    bool paused;
+    public MainWindow()
+    {
+        InitializeComponent();
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OWMixDraft", "appsettings.json");
+        if (!File.Exists(path)) path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        if (File.Exists(path))
+        {
+            using var cfg = JsonDocument.Parse(File.ReadAllText(path));
+            url = cfg.RootElement.GetProperty("SupabaseUrl").GetString();
+            key = cfg.RootElement.GetProperty("SupabaseAnonKey").GetString();
+            site = cfg.RootElement.GetProperty("SiteUrl").GetString();
+        }
+        url = (Environment.GetEnvironmentVariable("OW_SUPABASE_URL") ?? url)?.TrimEnd('/');
+        key = Environment.GetEnvironmentVariable("OW_SUPABASE_ANON_KEY") ?? key;
+        site = (Environment.GetEnvironmentVariable("OW_SITE_URL") ?? site)?.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(site)) site = null;
+        Connection.Text = url != null && key != null ? "● Supabase configured" : "● Configure Supabase";
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        timer.Tick += (_, _) => RenderTimer();
+        timer.Start();
+        var refresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        refresh.Tick += async (_, _) => await LoadSession();
+        refresh.Start();
+    }
+    async Task<JsonDocument> Request(string method, string path, object? body = null)
+    {
+        if (url == null || key == null) throw new Exception("Enter the Supabase URL and publishable key in Settings.");
+        using var request = new HttpRequestMessage(new HttpMethod(method), url + path);
+        request.Headers.Add("apikey", key);
+        if (jwt != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+        if (method == "POST") request.Headers.Add("Prefer", "return=representation");
+        if (body != null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode) throw new Exception(text);
+        return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+    }
+    async Task Guard(Func<Task> work) { try { await work(); } catch (Exception ex) { MessageBox.Show(ex.Message, "OW Mix Draft", MessageBoxButton.OK, MessageBoxImage.Warning); } }
+    async Task Login()
+    {
+        if (jwt != null) return;
+        var dialog = new LoginWindow { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        using var result = await Request("POST", "/auth/v1/token?grant_type=password", new { email = dialog.Email, password = dialog.Password });
+        jwt = result.RootElement.GetProperty("access_token").GetString();
+        using var user = await Request("GET", "/auth/v1/user");
+        adminId = user.RootElement.GetProperty("id").GetString();
+    }
+    async void Create_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        await Login();
+        if (jwt == null) return;
+        using var result = await Request("POST", "/rest/v1/sessions?select=*", new { name = SessionName.Text.Trim(), admin_id = adminId });
+        var s = result.RootElement[0];
+        sessionId = s.GetProperty("id").GetString();
+        var code = s.GetProperty("code").GetString();
+        sessionCode = code;
+        blueToken = s.GetProperty("blue_token").GetString();
+        redToken = s.GetProperty("red_token").GetString();
+        RefreshLinks();
+        CurrentSession.Text = SessionName.Text + "  ·  " + code;
+        Log("Created session " + code);
+        await LoadSession();
+    });
+    void CopyBlue_Click(object sender, RoutedEventArgs e) { if (blueLink != null) Clipboard.SetText(blueLink); else MessageBox.Show("Set the public website URL in Settings to copy an invite link."); }
+    void CopyRed_Click(object sender, RoutedEventArgs e) { if (redLink != null) Clipboard.SetText(redLink); else MessageBox.Show("Set the public website URL in Settings to copy an invite link."); }
+    void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SettingsWindow(url ?? "", key ?? "", site ?? "") { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        url = dialog.SupabaseUrl.TrimEnd('/'); key = dialog.PublishableKey; site = dialog.SiteUrl.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(site)) site = null;
+        RefreshLinks();
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OWMixDraft");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "appsettings.json"), JsonSerializer.Serialize(new { SupabaseUrl = url, SupabaseAnonKey = key, SiteUrl = site }));
+        Connection.Text = "● Supabase configured";
+    }
+    void OpenSite_Click(object sender, RoutedEventArgs e) { if (site != null) Process.Start(new ProcessStartInfo(site) { UseShellExecute = true }); }
+    void RefreshLinks()
+    {
+        blueLink = site == null || sessionCode == null || blueToken == null ? null : $"{site}/#/join/{sessionCode}/{blueToken}";
+        redLink = site == null || sessionCode == null || redToken == null ? null : $"{site}/#/join/{sessionCode}/{redToken}";
+    }
+    async Task Update(object patch, string message)
+    {
+        if (sessionId == null) throw new Exception("Create a session first.");
+        using var _ = await Request("PATCH", "/rest/v1/sessions?id=eq." + sessionId, patch);
+        Log(message);
+        await LoadSession();
+    }
+    async void Map_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (sessionId == null) throw new Exception("Create a session first.");
+        using var _ = await Request("POST", "/rest/v1/rpc/start_map_vote", new { p_session = sessionId });
+        Log("Map voting started");
+        await LoadSession();
+    });
+    async void Heroes_Click(object sender, RoutedEventArgs e) => await Guard(() => throw new Exception("Hero bans are not available yet."));
+    async void Pause_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (paused) await Update(new { timer_paused = false, timer_remaining = (int?)null, timer_deadline = DateTimeOffset.UtcNow.AddSeconds(remaining) }, "Timer resumed");
+        else await Update(new { timer_paused = true, timer_remaining = deadline.HasValue ? Math.Max(0, (int)Math.Ceiling((deadline.Value - DateTimeOffset.UtcNow).TotalSeconds)) : 0, timer_deadline = (DateTimeOffset?)null }, "Timer paused");
+    });
+    async void Finish_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (sessionId == null) throw new Exception("No active session.");
+        using var _ = await Request("POST", "/rest/v1/rpc/finish_map_vote", new { p_session = sessionId });
+        Log("Voting finished");
+        await LoadSession();
+    });
+    async void Next_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (sessionId == null) throw new Exception("No active session.");
+        using var result = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=match_number");
+        var number = result.RootElement[0].GetProperty("match_number").GetInt32() + 1;
+        await Update(new { match_number = number, phase = "waiting", phase_state = new { }, timer_deadline = (DateTimeOffset?)null, timer_remaining = (int?)null, timer_paused = false }, "Match #" + number);
+    });
+    async void End_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        await Update(new { active = false, phase = "ended", ended_at = DateTimeOffset.UtcNow }, "Session ended");
+        sessionId = null; blueLink = null; redLink = null;
+    });
+    void Delete_Click(object sender, RoutedEventArgs e) => End_Click(sender, e);
+    async Task LoadSession()
+    {
+        if (sessionId == null) return;
+        try
+        {
+            using var result = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=phase,timer_deadline,timer_remaining,timer_paused");
+            if (result.RootElement.GetArrayLength() == 0) return;
+            var s = result.RootElement[0];
+            Phase.Text = s.GetProperty("phase").GetString()?.ToUpperInvariant();
+            paused = s.GetProperty("timer_paused").GetBoolean();
+            remaining = s.GetProperty("timer_remaining").ValueKind == JsonValueKind.Number ? s.GetProperty("timer_remaining").GetInt32() : 0;
+            deadline = s.GetProperty("timer_deadline").ValueKind == JsonValueKind.String ? s.GetProperty("timer_deadline").GetDateTimeOffset() : null;
+            using var roster = await Request("GET", "/rest/v1/players?session_id=eq." + sessionId + "&removed_at=is.null&select=nickname,side");
+            BlueList.Items.Clear(); RedList.Items.Clear();
+            foreach (var p in roster.RootElement.EnumerateArray())
+                if (p.GetProperty("side").GetString() == "blue") BlueList.Items.Add(p.GetProperty("nickname").GetString());
+                else RedList.Items.Add(p.GetProperty("nickname").GetString());
+        }
+        catch { Connection.Text = "● Connection error"; }
+    }
+    void RenderTimer()
+    {
+        var n = paused ? remaining : deadline.HasValue ? Math.Max(0, (int)Math.Ceiling((deadline.Value - DateTimeOffset.UtcNow).TotalSeconds)) : 0;
+        Timer.Text = $"{n / 60:00}:{n % 60:00}";
+    }
+    void Log(string value) => History.Items.Insert(0, DateTime.Now.ToString("HH:mm:ss") + "  " + value);
+}
