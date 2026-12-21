@@ -11,3 +11,6 @@ AdminApp/appsettings.json
 AdminApp/publish/
 .deploygit/
 .gh-config/
+OWMixDraft.exe
+AdminApp/publish-fixed/
+AdminApp/build-fixed/
