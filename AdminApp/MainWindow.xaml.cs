@@ -85,6 +85,28 @@ public partial class MainWindow : Window
         }
         using var user = await Request("GET", "/auth/v1/user");
         adminId = user.RootElement.GetProperty("id").GetString();
+        await RestoreLatestSession();
+    }
+    async void Restore_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        await Login();
+        if (jwt != null) await RestoreLatestSession();
+    });
+    async Task RestoreLatestSession()
+    {
+        if (adminId == null) return;
+        using var result = await Request("GET", "/rest/v1/sessions?admin_id=eq." + adminId + "&active=eq.true&select=id,code,name,blue_token,red_token&order=created_at.desc&limit=1");
+        if (result.RootElement.GetArrayLength() == 0) return;
+        var s = result.RootElement[0];
+        sessionId = s.GetProperty("id").GetString();
+        sessionCode = s.GetProperty("code").GetString();
+        blueToken = s.GetProperty("blue_token").GetString();
+        redToken = s.GetProperty("red_token").GetString();
+        SessionName.Text = s.GetProperty("name").GetString() ?? "";
+        CurrentSession.Text = SessionName.Text + "  ·  " + sessionCode;
+        RefreshLinks();
+        await LoadSession();
+        Log("Restored session " + sessionCode);
     }
     async void Create_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
