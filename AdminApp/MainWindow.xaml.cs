@@ -60,9 +60,17 @@ public partial class MainWindow : Window
         if (jwt != null) return;
         var dialog = new LoginWindow { Owner = this };
         if (dialog.ShowDialog() != true) return;
+        var confirmationUrl = (site ?? "https://likeiwari.github.io/owmix") + "/?email-confirmed=1";
+        var redirect = "?redirect_to=" + Uri.EscapeDataString(confirmationUrl);
+        if (dialog.IsResend)
+        {
+            using var resend = await Request("POST", "/auth/v1/resend" + redirect, new { type = "signup", email = dialog.Email });
+            MessageBox.Show("A new confirmation email was requested. Open the newest message, then sign in.", "Confirmation email");
+            return;
+        }
         if (dialog.IsRegistration)
         {
-            using var signup = await Request("POST", "/auth/v1/signup", new { email = dialog.Email, password = dialog.Password });
+            using var signup = await Request("POST", "/auth/v1/signup" + redirect, new { email = dialog.Email, password = dialog.Password });
             if (!signup.RootElement.TryGetProperty("access_token", out var token) || token.ValueKind != JsonValueKind.String)
             {
                 MessageBox.Show("Account created. Check your email and confirm the address, then choose Sign in.", "Confirm your email");
