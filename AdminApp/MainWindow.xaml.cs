@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     bool paused;
     bool connectionsLocked;
     bool competitiveActive;
+    string? loadedSettingsSession;
     sealed record PlayerEntry(string Id, string Nickname, bool Approved, string? Role, bool Online)
     {
         public override string ToString() => (Online ? "● " : "○ ") + (Approved ? "" : "[ОЖИДАЕТ] ") + Nickname + (Role == null ? "" : " · " + Role);
@@ -156,6 +157,7 @@ public partial class MainWindow : Window
         if (result.RootElement.GetArrayLength() == 0) return;
         var s = result.RootElement[0];
         sessionId = s.GetProperty("id").GetString();
+        loadedSettingsSession = null;
         sessionCode = s.GetProperty("code").GetString();
         blueToken = s.GetProperty("blue_token").GetString();
         redToken = s.GetProperty("red_token").GetString();
@@ -169,9 +171,12 @@ public partial class MainWindow : Window
     {
         await Login();
         if (jwt == null) return;
-        using var result = await Request("POST", "/rest/v1/sessions?select=*", new { name = SessionName.Text.Trim(), admin_id = adminId });
+        var capacity = int.Parse((TeamSize.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "6");
+        using var result = await Request("POST", "/rest/v1/sessions?select=*", new { name = SessionName.Text.Trim(), admin_id = adminId, team_capacity = capacity });
         var s = result.RootElement[0];
         sessionId = s.GetProperty("id").GetString();
+        loadedSettingsSession = null;
+        ResetDraftSettingsInputs();
         var code = s.GetProperty("code").GetString();
         sessionCode = code;
         blueToken = s.GetProperty("blue_token").GetString();
@@ -265,6 +270,8 @@ public partial class MainWindow : Window
         static int Seconds(string value) => int.TryParse(value, out var n) && n >= 5 && n <= 300 ? n : throw new Exception("Введите время от 5 до 300 секунд.");
         if (!int.TryParse(PreferredPenalty.Text, out var penalty) || penalty < 0 || penalty > 10)
             throw new Exception("Штраф должен быть от 0 до 10.");
+        if (!int.TryParse(LandslideThreshold.Text, out var landslide) || landslide < 1 || landslide > 12)
+            throw new Exception("Порог победы должен быть от 1 до 12.");
         using var _ = await Request("POST", "/rest/v1/rpc/set_competitive_settings", new
         {
             p_session = sessionId,
@@ -275,8 +282,11 @@ public partial class MainWindow : Window
                 heroSeconds = Seconds(HeroSeconds.Text),
                 resultSeconds = Seconds(ResultSeconds.Text),
                 preferredPenalty = penalty,
+                landslideThreshold = landslide,
                 lobbyBan = LobbyBanToggle.IsChecked == true,
-                recentMapExclusion = RecentMapsToggle.IsChecked == true
+                recentMapExclusion = RecentMapsToggle.IsChecked == true,
+                recentFallback = RecentFallbackToggle.IsChecked == true ? "relax_recent" : "error",
+                mapPreferenceWeighting = PreferenceWeightToggle.IsChecked == true
             }
         });
     }
@@ -414,6 +424,11 @@ public partial class MainWindow : Window
                 {
                     var draftPhase = draft.GetProperty("phase").GetString() ?? "Waiting";
                     var draftSettings = draft.GetProperty("settings");
+                    if (loadedSettingsSession != sessionId)
+                    {
+                        ApplyDraftSettings(draftSettings);
+                        loadedSettingsSession = sessionId;
+                    }
                     RefreshCatalogState(MapCatalogList, draftSettings, "disabledMaps");
                     RefreshCatalogState(HeroCatalogList, draftSettings, "disabledHeroes");
                     Phase.Text = DraftPhaseLabel(draftPhase);
@@ -476,6 +491,24 @@ public partial class MainWindow : Window
         "HeroBanResult" => "Баны определены", "DraftCompleted" => "Матч готов", "Cancelled" => "Драфт отменён",
         _ => phase
     };
+    void ResetDraftSettingsInputs()
+    {
+        MapSeconds.Text = "20"; PreferredSeconds.Text = "5"; HeroSeconds.Text = "15"; ResultSeconds.Text = "5";
+        PreferredPenalty.Text = "5"; LandslideThreshold.Text = "7";
+        LobbyBanToggle.IsChecked = true; RecentMapsToggle.IsChecked = true; RecentFallbackToggle.IsChecked = false;
+        PreferenceWeightToggle.IsChecked = true;
+    }
+    void ApplyDraftSettings(JsonElement settings)
+    {
+        string Number(string key, string fallback) => settings.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32().ToString() : fallback;
+        bool Boolean(string key, bool fallback) => settings.TryGetProperty(key, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : fallback;
+        MapSeconds.Text = Number("mapSeconds", "20"); PreferredSeconds.Text = Number("preferredSeconds", "5");
+        HeroSeconds.Text = Number("heroSeconds", "15"); ResultSeconds.Text = Number("resultSeconds", "5");
+        PreferredPenalty.Text = Number("preferredPenalty", "5"); LandslideThreshold.Text = Number("landslideThreshold", "7");
+        LobbyBanToggle.IsChecked = Boolean("lobbyBan", true); RecentMapsToggle.IsChecked = Boolean("recentMapExclusion", true);
+        PreferenceWeightToggle.IsChecked = Boolean("mapPreferenceWeighting", true);
+        RecentFallbackToggle.IsChecked = settings.TryGetProperty("recentFallback", out var fallback) && fallback.GetString() == "relax_recent";
+    }
     static void RefreshCatalogState(ListBox list, JsonElement settings, string key)
     {
         var disabled = settings.TryGetProperty(key, out var values) && values.ValueKind == JsonValueKind.Array
