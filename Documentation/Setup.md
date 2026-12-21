@@ -1,22 +1,30 @@
-# Установка и эксплуатация
+﻿# Установка OW Mix Draft
 
 ## Supabase
 
-1. Создайте проект Supabase и выполните `Database/migrations/001_initial.sql`, затем `Database/seed_catalog.sql`, затем `Database/migrations/002_map_voting.sql` через SQL Editor.
-2. Включите Anonymous sign-ins и настройте Email/Password для аккаунта администратора Supabase.
-3. Разверните Edge Functions `join` и `finalize-expired`. Задайте секреты `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`. Вызывайте `finalize-expired` планировщиком Supabase раз в минуту с заголовком `x-cron-secret`.
-4. Добавьте карты и героев из `Shared/*.json` в каталоги `map_catalog` и `hero_catalog` SQL импортом.
+1. В новом проекте откройте SQL Editor и один раз выполните [Database/setup.sql](../Database/setup.sql). В уже настроенном проекте после миграций 001–006 выполните только [007_fix_hero_finalize.sql](../Database/migrations/007_fix_hero_finalize.sql).
+2. В Authentication → Providers включите Email и Anonymous sign-ins.
+3. В Authentication → URL Configuration установите Site URL `https://likeiwari.github.io/owmix/` и Redirect URL `https://likeiwari.github.io/owmix/?email-confirmed=1`.
+4. Создайте учётную запись администратора через вкладку Register в EXE, подтвердите адрес и войдите через Sign in. Если письма подтверждения от Supabase пустые, настройте шаблон письма в Authentication → Email Templates. Публичный сайт не требует регистрации игроков.
+5. Проверка автоматического завершения: `Database/migrations/005_auto_finalize.sql` создаёт задание `pg_cron`, которое каждые пять секунд вызывает `process_expired_phases()`. Edge Function для этого не требуется.
 
-## Веб-сайт
+## Windows EXE
 
-В `WebApp` уже настроены URL проекта и публичный publishable key. Выполните `npm install` и `npm run dev`. В настройках репозитория включите GitHub Pages через GitHub Actions. Адрес опубликованного сайта укажите в кнопке «Настройки» приложения администратора.
+Требуется .NET 8 SDK. Из корня репозитория:
 
-## Администратор
+```powershell
+$env:DOTNET_CLI_HOME=(Get-Location).Path
+dotnet publish AdminApp/AdminApp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o AdminApp/publish
+```
 
-Чтобы создать учётную запись администратора, включите Email provider в Supabase Authentication. В Authentication → URL Configuration установите Site URL: `https://likeiwari.github.io/owmix/` и добавьте Redirect URL: `https://likeiwari.github.io/owmix/?email-confirmed=1`. Затем в приложении нажмите «Create Session» → «Create account». Если старое письмо ведёт на localhost, сначала попробуйте «Sign in»: подтверждение могло пройти до ошибки перенаправления. Если вход невозможен, нажмите «Resend email», откройте новое письмо и затем войдите. После входа создание сессии требует выполненных SQL-миграций.
+Запустите `AdminApp/publish/AdminApp.exe`. В этом проекте URL Supabase, публичный ключ и URL сайта уже установлены. Для другого проекта настройте их через Settings. Настройки сохраняются в `%LOCALAPPDATA%/OWMixDraft/appsettings.json`. Секретный ключ Supabase не нужен клиенту.
 
-Для одного EXE выполните `dotnet publish AdminApp/AdminApp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -p:DebugType=none -o AdminApp/publish`. Файл `AdminApp/publish/AdminApp.exe` запускает панель администратора. В нём откройте «Настройки» и введите адрес Supabase, publishable key и адрес опубликованного сайта. Настройки сохраняются в `%LOCALAPPDATA%/OWMixDraft/appsettings.json`; повторный ввод не нужен. Также доступны переменные среды `OW_SUPABASE_URL`, `OW_SUPABASE_ANON_KEY`, `OW_SITE_URL`. Кнопка «Открыть сайт» открывает сайт в браузере. Войдите учётной записью администратора Supabase. Доступ определяется `sessions.admin_id`; ключ service role клиентам не нужен.
+## GitHub Pages
 
-## Текущее ограничение реализации
+Workflow [.github/workflows/pages.yml](../.github/workflows/pages.yml) собирает `WebApp` и публикует его на GitHub Pages. В настройках репозитория выберите Pages → Source → GitHub Actions. `WebApp/vite.config.ts` задаёт путь репозитория; ссылки используют hash routing. Для другого репозитория обновите base path, URL сайта в EXE и переменные workflow.
 
-Каталог демонстрационно содержит часть ростера, поэтому заполните полный актуальный состав и портреты в `Shared`. Голосование по картам и подсчёт результата выполняются серверными RPC. Баны героев, капитанские рекомендации, экспорт статистики и UI управления составами требуют дальнейшего расширения. `finalize-expired` завершает истёкшее голосование и сохраняет победителя; его нужно вызывать cron-планировщиком. Supabase Realtime требует корректной настройки RLS.
+## Проверка
+
+Войдите в EXE, создайте сессию, скопируйте две ссылки. Откройте их в отдельных браузерных профилях. Игроки вводят ник и присоединяются без пароля. Запустите голосование за карту или слепые баны героев. Можно менять голос до истечения времени. После завершения оба клиента видят результат. Кнопка Next Match сохраняет игроков и ссылки.
+
+Текущая версия не реализует все режимы и параметры из технического задания. Подробный перечень ограничений указан в [README](../README.md).
