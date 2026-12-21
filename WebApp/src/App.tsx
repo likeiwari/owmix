@@ -14,7 +14,7 @@ function Join(){
   useEffect(()=>{
     if(!pending||!supabase)return;
     const timer=setInterval(async()=>{
-      const {data}=await supabase.rpc('join_session',{p_code:code,p_token:token,p_nickname:name.trim()});
+      const {data}=await supabase!.rpc('join_session',{p_code:code,p_token:token,p_nickname:name.trim()});
       if(data?.[0]?.approved)location.hash='#/play/'+code;
     },5000);
     return()=>clearInterval(timer);
