@@ -136,7 +136,13 @@ public partial class MainWindow : Window
         Log("Map voting started");
         await LoadSession();
     });
-    async void Heroes_Click(object sender, RoutedEventArgs e) => await Guard(() => throw new Exception("Hero bans are not available yet."));
+    async void Heroes_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (sessionId == null) throw new Exception("Create a session first.");
+        using var _ = await Request("POST", "/rest/v1/rpc/start_hero_vote", new { p_session = sessionId });
+        Log("Hero voting started");
+        await LoadSession();
+    });
     async void Pause_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         if (paused) await Update(new { timer_paused = false, timer_remaining = (int?)null, timer_deadline = DateTimeOffset.UtcNow.AddSeconds(remaining) }, "Timer resumed");
@@ -145,7 +151,10 @@ public partial class MainWindow : Window
     async void Finish_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         if (sessionId == null) throw new Exception("No active session.");
-        using var _ = await Request("POST", "/rest/v1/rpc/finish_map_vote", new { p_session = sessionId });
+        using var current = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=phase");
+        var phase = current.RootElement[0].GetProperty("phase").GetString();
+        var operation = phase == "map_vote" ? "finish_map_vote" : phase == "hero_blind" ? "finish_hero_vote" : throw new Exception("No voting phase is active.");
+        using var _ = await Request("POST", "/rest/v1/rpc/" + operation, new { p_session = sessionId });
         Log("Voting finished");
         await LoadSession();
     });
