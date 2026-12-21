@@ -19,6 +19,8 @@ public partial class LoginWindow : Window
     {
         RegisterForm.Visibility = Visibility.Collapsed;
         SignInForm.Visibility = Visibility.Visible;
+        RegisterAction.Visibility = Visibility.Collapsed;
+        SignInAction.Visibility = Visibility.Visible;
         SignInTab.Background = System.Windows.Media.Brushes.SteelBlue;
         RegisterTab.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(40, 51, 64));
         SignInEmail.Focus();
@@ -40,6 +42,8 @@ public partial class LoginWindow : Window
     {
         SignInForm.Visibility = Visibility.Collapsed;
         RegisterForm.Visibility = Visibility.Visible;
+        SignInAction.Visibility = Visibility.Collapsed;
+        RegisterAction.Visibility = Visibility.Visible;
         RegisterTab.Background = System.Windows.Media.Brushes.SteelBlue;
         SignInTab.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(40, 51, 64));
         RegisterEmail.Focus();
@@ -84,6 +88,8 @@ public partial class LoginWindow : Window
         busy = true;
         SignInForm.IsEnabled = false;
         RegisterForm.IsEnabled = false;
+        SignInAction.IsEnabled = false;
+        RegisterAction.IsEnabled = false;
         SetMessage("Connecting…", false);
         try
         {
@@ -98,6 +104,8 @@ public partial class LoginWindow : Window
             busy = false;
             SignInForm.IsEnabled = true;
             RegisterForm.IsEnabled = true;
+            SignInAction.IsEnabled = true;
+            RegisterAction.IsEnabled = true;
         }
     }
 
