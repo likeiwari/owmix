@@ -13,6 +13,8 @@
 
 ## Администратор
 
+Чтобы создать учётную запись администратора, включите Email provider в Supabase Authentication. В приложении нажмите «Create Session», затем «Create account», введите email и пароль. Если проект требует подтверждения email, откройте письмо и подтвердите адрес; затем снова нажмите «Create Session» и «Sign in». Укажите URL сайта `https://likeiwari.github.io/owmix` в Authentication → URL Configuration как Site URL. После входа создание сессии требует выполненных SQL-миграций.
+
 Для одного EXE выполните `dotnet publish AdminApp/AdminApp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -p:DebugType=none -o AdminApp/publish`. Файл `AdminApp/publish/AdminApp.exe` запускает панель администратора. В нём откройте «Настройки» и введите адрес Supabase, publishable key и адрес опубликованного сайта. Настройки сохраняются в `%LOCALAPPDATA%/OWMixDraft/appsettings.json`; повторный ввод не нужен. Также доступны переменные среды `OW_SUPABASE_URL`, `OW_SUPABASE_ANON_KEY`, `OW_SITE_URL`. Кнопка «Открыть сайт» открывает сайт в браузере. Войдите учётной записью администратора Supabase. Доступ определяется `sessions.admin_id`; ключ service role клиентам не нужен.
 
 ## Текущее ограничение реализации
