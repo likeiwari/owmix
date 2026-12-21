@@ -223,9 +223,25 @@ public partial class MainWindow : Window
     async void End_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         await Update(new { active = false, phase = "ended", ended_at = DateTimeOffset.UtcNow }, "Session ended");
-        sessionId = null; blueLink = null; redLink = null;
+        sessionId = null; sessionCode = null; blueToken = null; redToken = null;
+        blueLink = null; redLink = null;
+        CurrentSession.Text = "Create or restore a session";
+        Phase.Text = "ENDED";
+        deadline = null; remaining = 0;
+        BlueList.Items.Clear(); RedList.Items.Clear();
     });
-    void Delete_Click(object sender, RoutedEventArgs e) => End_Click(sender, e);
+    async void Delete_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (sessionId == null) throw new Exception("No active session.");
+        using var _ = await Request("DELETE", "/rest/v1/sessions?id=eq." + sessionId);
+        Log("Session deleted");
+        sessionId = null; sessionCode = null; blueToken = null; redToken = null;
+        blueLink = null; redLink = null;
+        CurrentSession.Text = "Create or restore a session";
+        Phase.Text = "";
+        Timer.Text = "--:--";
+        BlueList.Items.Clear(); RedList.Items.Clear();
+    });
     async Task LoadSession()
     {
         if (sessionId == null) return;
