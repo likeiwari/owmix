@@ -10,12 +10,13 @@
 
 ## Обновление существующей базы
 
-В SQL Editor проекта Supabase выполните по порядку:
+Если прежний `Database/upgrade_after_setup.sql` уже выполнялся, вставьте в SQL Editor **один файл** `Database/upgrade_competitive.sql`. Он содержит миграции 008–010 в одной транзакции. Старый `upgrade_after_setup.sql` повторно выполнять не нужно.
 
-1. `Database/migrations/007_fix_hero_finalize.sql`, если он ранее не применялся.
-2. `Database/migrations/008_catalog.sql` — каталог 55 героев и 65 карт; существующие флаги `enabled`, статистика и записи матчей сохраняются.
-3. `Database/migrations/009_competitive_draft.sql` — новые таблицы, политики RLS и функции приема голосов.
-4. `Database/migrations/010_competitive_resolution.sql` — подсчет результатов, управление и автоматические переходы.
+Отдельные миграции внутри пакета:
+
+1. `Database/migrations/008_catalog.sql` — каталог 55 героев и 65 карт; существующие флаги `enabled`, статистика и записи матчей сохраняются.
+2. `Database/migrations/009_competitive_draft.sql` — новые таблицы, политики RLS и функции приема голосов.
+3. `Database/migrations/010_competitive_resolution.sql` — подсчет результатов, управление и автоматические переходы.
 
 Миграция 005 должна быть уже применена: она создает `pg_cron` задачу `ow-mix-finalize-expired` с вызовом `process_expired_phases()` каждые пять секунд. Миграция 010 обновляет эту функцию. Проверьте ее наличие:
 

@@ -194,6 +194,14 @@ begin
  on conflict(player_id,role) do update set heroes=excluded.heroes;
 end $$;
 
+create or replace function public.touch_competitive_player(p_session uuid) returns void
+language plpgsql security definer set search_path=public as $$
+begin
+ update public.players set last_seen=clock_timestamp() where session_id=p_session and auth_id=auth.uid()
+  and approved and removed_at is null;
+ if not found then raise exception 'Участник недоступен'; end if;
+end $$;
+
 -- Return only aggregate map totals and allied hero ballots. Enemy ballots never enter player payloads.
 create or replace function public.competitive_snapshot(p_session uuid) returns jsonb
 language plpgsql stable security definer set search_path=public as $$
@@ -227,6 +235,8 @@ revoke all on function public.start_competitive_draft(uuid,boolean,text) from pu
 revoke all on function public.submit_competitive_ballot(uuid,text[],boolean) from public,anon,authenticated;
 revoke all on function public.set_competitive_preferred(uuid,text,boolean) from public,anon,authenticated;
 revoke all on function public.set_player_hero_roster(uuid,text,text[]) from public,anon,authenticated;
+revoke all on function public.touch_competitive_player(uuid) from public,anon,authenticated;
 revoke all on function public.competitive_snapshot(uuid) from public,anon,authenticated;
 grant execute on function public.start_competitive_draft(uuid,boolean,text),public.submit_competitive_ballot(uuid,text[],boolean),
- public.set_competitive_preferred(uuid,text,boolean),public.set_player_hero_roster(uuid,text,text[]),public.competitive_snapshot(uuid) to authenticated;
+ public.set_competitive_preferred(uuid,text,boolean),public.set_player_hero_roster(uuid,text,text[]),
+ public.touch_competitive_player(uuid),public.competitive_snapshot(uuid) to authenticated;

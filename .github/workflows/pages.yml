@@ -42,7 +42,7 @@ jobs:
       - name: Apply schema and run competitive tests
         run: |
           set -e
-          for file in Tests/scratch_bootstrap.sql Database/migrations/001_initial.sql Database/seed_catalog.sql Database/migrations/002_map_voting.sql Database/migrations/003_hero_voting.sql Database/migrations/004_join_session.sql Database/migrations/006_public_session_state.sql Database/migrations/007_fix_hero_finalize.sql Database/migrations/008_catalog.sql Database/migrations/009_competitive_draft.sql Database/migrations/010_competitive_resolution.sql Tests/competitive_flow.sql Tests/competitive_algorithms.sql Tests/competitive_security.sql; do
+          for file in Tests/scratch_bootstrap.sql Database/migrations/001_initial.sql Database/seed_catalog.sql Database/migrations/002_map_voting.sql Database/migrations/003_hero_voting.sql Database/migrations/004_join_session.sql Database/migrations/006_public_session_state.sql Database/migrations/007_fix_hero_finalize.sql Database/upgrade_competitive.sql Tests/competitive_flow.sql Tests/competitive_algorithms.sql Tests/competitive_security.sql; do
             psql -v ON_ERROR_STOP=1 -f "$file" >/dev/null
           done
   desktop-build:

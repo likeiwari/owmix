@@ -43,9 +43,11 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
  useEffect(()=>{
   if(!supabase)return;
   void load();
+  void supabase.rpc('touch_competitive_player',{p_session:sid});
   const channel=supabase.channel('competitive-'+sid+'-'+pid).on('postgres_changes',{event:'*',schema:'public',table:'competitive_drafts',filter:'session_id=eq.'+sid},()=>void load()).subscribe();
   const poll=setInterval(()=>void load(),3000);
-  return()=>{clearInterval(poll);void supabase!.removeChannel(channel);};
+  const heartbeat=setInterval(()=>void supabase!.rpc('touch_competitive_player',{p_session:sid}),15000);
+  return()=>{clearInterval(poll);clearInterval(heartbeat);void supabase!.removeChannel(channel);};
  },[sid,pid,load]);
  useEffect(()=>{
   const tick=()=>setLeft(snapshot?.draft.deadline?Math.max(0,Math.ceil((Date.parse(snapshot.draft.deadline)-Date.now())/1000)):snapshot?.draft.paused_remaining||0);
@@ -128,7 +130,7 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
   {d.phase==='Waiting'&&<p>Ожидание запуска драфта администратором.</p>}
   {d.phase==='MapVoting'&&<><p>Выберите карту или пропустите голосование. Голос можно изменить до готовности.</p><div className="draft-map-grid">{mapOptions.map(id=>renderMap(id,true))}</div><div className="draft-actions"><button className="draft-primary" disabled={myReady||busy} onClick={()=>void submit(picks,true)}>Готово</button><button disabled={myReady||busy} onClick={()=>void submit([],true)}>Пропустить</button><span>Готовы: {snapshot?.readyCount}/{players.length}</span></div></>}
   {d.phase==='MapResult'&&<div className={'draft-reveal '+(state.mapMethod==='landslide'?'landslide':'roulette')}><div className="draft-reveal-tag">{state.mapMethod==='landslide'?'УБЕДИТЕЛЬНАЯ ПОБЕДА':'ВЗВЕШЕННЫЙ ВЫБОР'}</div><h2>{selectedMap?.name_ru}</h2><p>{modeLabels[selectedMap?.mode||'']||selectedMap?.mode}</p><div className="draft-result-bars">{((state.mapCounts as {id:string;votes:number}[])||[]).map(x=><div key={x.id}><span>{x.id==='random'?'Случайная карта':maps.find(m=>m.id===x.id)?.name_ru}</span><b>{x.votes}</b></div>)}</div></div>}
-  {d.phase==='PreferredHeroSelection'&&<><p>Предпочитаемый герой снижает его бановый счёт вашей команды на {d.settings.preferredPenalty||5}. Выбор необязателен.</p>
+  {d.phase==='PreferredHeroSelection'&&<><p>Предпочитаемый герой снижает его бановый счёт вашей команды на {Number(d.settings.preferredPenalty??5)}. Выбор необязателен.</p>
    <div className="draft-allies">{teamPreferred.map(x=><span key={x.playerId}>{x.nickname}: {hero(x.heroId)?.name_ru||'не выбран'}</span>)}</div>
    {renderHeroGrid(id=>void submitPreferred(preferred===id?null:id),preferred?[preferred]:[],preferredReady||busy||left===0,me.assigned_role||undefined)}
    <div className="draft-actions"><button className="draft-primary" disabled={preferredReady||busy} onClick={()=>void submitPreferred(preferred,true)}>Готово</button></div></>}

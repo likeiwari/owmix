@@ -21,9 +21,9 @@ public partial class MainWindow : Window
     bool paused;
     bool connectionsLocked;
     bool competitiveActive;
-    sealed record PlayerEntry(string Id, string Nickname, bool Approved, string? Role)
+    sealed record PlayerEntry(string Id, string Nickname, bool Approved, string? Role, bool Online)
     {
-        public override string ToString() => (Approved ? "" : "[ОЖИДАЕТ] ") + Nickname + (Role == null ? "" : " · " + Role);
+        public override string ToString() => (Online ? "● " : "○ ") + (Approved ? "" : "[ОЖИДАЕТ] ") + Nickname + (Role == null ? "" : " · " + Role);
     }
     sealed record CatalogEntry(string Id, string Name, bool Enabled = true)
     {
@@ -387,11 +387,11 @@ public partial class MainWindow : Window
             LockButton.Content = connectionsLocked ? "Открыть вход" : "Закрыть вход";
             remaining = s.GetProperty("timer_remaining").ValueKind == JsonValueKind.Number ? s.GetProperty("timer_remaining").GetInt32() : 0;
             deadline = s.GetProperty("timer_deadline").ValueKind == JsonValueKind.String ? s.GetProperty("timer_deadline").GetDateTimeOffset() : null;
-            using var roster = await Request("GET", "/rest/v1/players?session_id=eq." + sessionId + "&removed_at=is.null&select=id,nickname,side,approved,assigned_role");
+            using var roster = await Request("GET", "/rest/v1/players?session_id=eq." + sessionId + "&removed_at=is.null&select=id,nickname,side,approved,assigned_role,last_seen");
             BlueList.Items.Clear(); RedList.Items.Clear();
             foreach (var p in roster.RootElement.EnumerateArray())
             {
-                var entry = new PlayerEntry(p.GetProperty("id").GetString()!, p.GetProperty("nickname").GetString()!, p.GetProperty("approved").GetBoolean(), p.GetProperty("assigned_role").ValueKind == JsonValueKind.String ? p.GetProperty("assigned_role").GetString() : null);
+                var entry = new PlayerEntry(p.GetProperty("id").GetString()!, p.GetProperty("nickname").GetString()!, p.GetProperty("approved").GetBoolean(), p.GetProperty("assigned_role").ValueKind == JsonValueKind.String ? p.GetProperty("assigned_role").GetString() : null, DateTimeOffset.UtcNow - p.GetProperty("last_seen").GetDateTimeOffset() < TimeSpan.FromSeconds(35));
                 if (p.GetProperty("side").GetString() == "blue") BlueList.Items.Add(entry);
                 else RedList.Items.Add(entry);
             }
@@ -428,14 +428,41 @@ public partial class MainWindow : Window
                     var state = draft.GetProperty("state");
                     if (state.TryGetProperty("candidates", out var candidates) && candidates.ValueKind == JsonValueKind.Array)
                         DraftDetails.Items.Add("Карты: " + string.Join(" · ", candidates.EnumerateArray().Select(x => x.GetString())));
+                    if (snapshot.TryGetProperty("mapVotes", out var mapVotes) && mapVotes.ValueKind == JsonValueKind.Object && draftPhase == "MapVoting")
+                        DraftDetails.Items.Add("Голоса за карты: " + string.Join(" · ", mapVotes.EnumerateObject().Select(x => x.Name + " " + x.Value.GetInt32())));
                     if (state.TryGetProperty("mapWinner", out var winner)) DraftDetails.Items.Add("Выбрана карта: " + winner.GetString());
                     if (state.TryGetProperty("heroBans", out var bans) && bans.ValueKind == JsonValueKind.Array)
                         foreach (var ban in bans.EnumerateArray()) DraftDetails.Items.Add($"Бан #{ban.GetProperty("slot").GetInt32()} · {ban.GetProperty("side").GetString()}: {(ban.GetProperty("heroId").ValueKind == JsonValueKind.String ? ban.GetProperty("heroId").GetString() : "—")}");
                     if (state.TryGetProperty("lobbyBan", out var lobbyBan) && lobbyBan.ValueKind == JsonValueKind.Object)
                         DraftDetails.Items.Add("Бан лобби: " + lobbyBan.GetProperty("heroId").GetString());
                     if (snapshot.TryGetProperty("alliedBallots", out var ballots) && ballots.ValueKind == JsonValueKind.Array && draftPhase == "HeroBanVoting")
+                    {
+                        var scores = new Dictionary<(string Side, string Hero), int>();
                         foreach (var ballot in ballots.EnumerateArray())
+                        {
                             DraftDetails.Items.Add(ballot.GetProperty("nickname").GetString() + ": " + string.Join(" → ", ballot.GetProperty("picks").EnumerateArray().Select(x => x.GetString())));
+                            var side = BlueList.Items.Cast<PlayerEntry>().Any(x => x.Id == ballot.GetProperty("playerId").GetString()) ? "Синие" : "Красные";
+                            var index = 0;
+                            foreach (var pick in ballot.GetProperty("picks").EnumerateArray())
+                            {
+                                var key = (side, pick.GetString()!);
+                                scores[key] = scores.GetValueOrDefault(key) + new[] { 7, 5, 3 }[index++];
+                            }
+                        }
+                        if (snapshot.TryGetProperty("alliedPreferred", out var preferred) && preferred.ValueKind == JsonValueKind.Array)
+                        {
+                            var penalty = draftSettings.TryGetProperty("preferredPenalty", out var penaltyValue) ? penaltyValue.GetInt32() : 5;
+                            foreach (var item in preferred.EnumerateArray())
+                            {
+                                if (item.GetProperty("heroId").ValueKind != JsonValueKind.String) continue;
+                                var side = BlueList.Items.Cast<PlayerEntry>().Any(x => x.Id == item.GetProperty("playerId").GetString()) ? "Синие" : "Красные";
+                                var key = (side, item.GetProperty("heroId").GetString()!);
+                                scores[key] = scores.GetValueOrDefault(key) - penalty;
+                            }
+                        }
+                        foreach (var score in scores.OrderByDescending(x => x.Value).Take(12))
+                            DraftDetails.Items.Add($"{score.Key.Side} · {score.Key.Hero}: {score.Value}");
+                    }
                 }
             }
             catch { DraftInfo.Text = "Драфт недоступен. Проверьте миграции 008–010."; }
