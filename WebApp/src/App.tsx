@@ -11,6 +11,14 @@ const phases:Record<string,string>={waiting:'Waiting for the admin',map_vote:'Ma
 function Join(){
   const {code,token}=useParams();
   const [name,setName]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[pending,setPending]=useState(false);
+  useEffect(()=>{
+    if(!pending||!supabase)return;
+    const timer=setInterval(async()=>{
+      const {data}=await supabase.rpc('join_session',{p_code:code,p_token:token,p_nickname:name.trim()});
+      if(data?.[0]?.approved)location.hash='#/play/'+code;
+    },5000);
+    return()=>clearInterval(timer);
+  },[pending,code,token,name]);
   const join=async(e:React.FormEvent)=>{
     e.preventDefault();if(!supabase)return setError('Website configuration is missing.');
     setBusy(true);setError('');
