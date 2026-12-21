@@ -10,3 +10,4 @@ AdminApp/appsettings.json
 .nuget/
 AdminApp/publish/
 .deploygit/
+.gh-config/
