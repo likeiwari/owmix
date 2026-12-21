@@ -23,6 +23,7 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
  const [maps,setMaps]=useState<MapItem[]>([]),[heroes,setHeroes]=useState<HeroItem[]>([]);
  const [picks,setPicks]=useState<string[]>([]),[preferred,setPreferred]=useState<string|null>(null);
  const [left,setLeft]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [animationNow,setAnimationNow]=useState(Date.now());
  const [rosterRole,setRosterRole]=useState('Tank'),[roster,setRoster]=useState<Record<string,string[]>>({});
  const load=useCallback(async()=>{
   if(!supabase)return;
@@ -62,12 +63,21 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
    oscillator.onended=()=>void context.close();
   }catch{/* Audio requires a prior browser gesture on some devices. */}
  },[left,snapshot?.draft.phase]);
+ useEffect(()=>{
+  if(snapshot?.draft.phase!=='MapResult')return;
+  const timer=setInterval(()=>setAnimationNow(Date.now()),100);
+  return()=>clearInterval(timer);
+ },[snapshot?.draft.phase]);
  const d=snapshot?.draft, state:Record<string,unknown>=d?.state||{};
  const disabledHeroes=Array.isArray(d?.settings.disabledHeroes)?d!.settings.disabledHeroes as string[]:[];
  const selectedMap=maps.find(x=>x.id===state.mapWinner);
  const total=Object.values(snapshot?.mapVotes||{}).reduce((a,b)=>a+b,0);
  const candidateIds=(state.candidates as string[]|undefined)||[];
  const mapOptions=[...candidateIds,...(state.randomEnabled?['random']:[])];
+ const revealElapsed=state.mapResolvedAt?Math.max(0,animationNow-Date.parse(String(state.mapResolvedAt))):3000;
+ const revealDone=state.mapMethod==='landslide'||revealElapsed>=2400;
+ const revealOption=revealDone?String(state.mapOption||''):mapOptions[Math.floor(revealElapsed/120)%Math.max(1,mapOptions.length)];
+ const revealName=revealDone?selectedMap?.name_ru:revealOption==='random'?'Случайная карта':maps.find(x=>x.id===revealOption)?.name_ru;
  const myReady=!!snapshot?.ownBallot?.ready;
  const preferredReady=!!snapshot?.alliedPreferred.find(x=>x.playerId===pid)?.ready;
  const teamBallots=snapshot?.alliedBallots||[];
@@ -126,10 +136,10 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
   <div className="draft-shell"><aside className="draft-roster blue"><h2>СИНЯЯ КОМАНДА</h2>{players.filter(p=>p.side==='blue').map(p=><div key={p.id}>{p.nickname}<small>{roleLabels[p.assigned_role||'']||''}</small></div>)}</aside>
   <section className="draft-stage"><div className="draft-kicker">СОРЕВНОВАТЕЛЬНЫЙ ДРАФТ · {labels[d.phase]||d.phase}</div><h1>{labels[d.phase]||d.phase}</h1>
   {d.deadline||d.paused_remaining!==null?<div className={'draft-timer '+(left<=5?'urgent':'')}>{String(Math.floor(left/60)).padStart(2,'0')}:{String(left%60).padStart(2,'0')}</div>:null}
-  {selectedMap&&d.phase!=='MapVoting'&&<div className="draft-selected-map"><img src={asset(selectedMap.image_url)} alt=""/><div><small>ВЫБРАННАЯ КАРТА</small><strong>{selectedMap.name_ru}</strong><span>{modeLabels[selectedMap.mode]||selectedMap.mode}</span></div></div>}
+  {selectedMap&&d.phase!=='MapVoting'&&(d.phase!=='MapResult'||revealDone)&&<div className="draft-selected-map"><img src={asset(selectedMap.image_url)} alt=""/><div><small>ВЫБРАННАЯ КАРТА</small><strong>{selectedMap.name_ru}</strong><span>{modeLabels[selectedMap.mode]||selectedMap.mode}</span></div></div>}
   {d.phase==='Waiting'&&<p>Ожидание запуска драфта администратором.</p>}
   {d.phase==='MapVoting'&&<><p>Выберите карту или пропустите голосование. Голос можно изменить до готовности.</p><div className="draft-map-grid">{mapOptions.map(id=>renderMap(id,true))}</div><div className="draft-actions"><button className="draft-primary" disabled={myReady||busy} onClick={()=>void submit(picks,true)}>Готово</button><button disabled={myReady||busy} onClick={()=>void submit([],true)}>Пропустить</button><span>Готовы: {snapshot?.readyCount}/{players.length}</span></div></>}
-  {d.phase==='MapResult'&&<div className={'draft-reveal '+(state.mapMethod==='landslide'?'landslide':'roulette')}><div className="draft-reveal-tag">{state.mapMethod==='landslide'?'УБЕДИТЕЛЬНАЯ ПОБЕДА':'ВЗВЕШЕННЫЙ ВЫБОР'}</div><h2>{selectedMap?.name_ru}</h2><p>{modeLabels[selectedMap?.mode||'']||selectedMap?.mode}</p><div className="draft-result-bars">{((state.mapCounts as {id:string;votes:number}[])||[]).map(x=><div key={x.id}><span>{x.id==='random'?'Случайная карта':maps.find(m=>m.id===x.id)?.name_ru}</span><b>{x.votes}</b></div>)}</div></div>}
+  {d.phase==='MapResult'&&<div className={'draft-reveal '+(state.mapMethod==='landslide'?'landslide':'roulette')}><div className="draft-reveal-tag">{state.mapMethod==='landslide'?'УБЕДИТЕЛЬНАЯ ПОБЕДА':'ВЗВЕШЕННЫЙ ВЫБОР'}</div><h2>{revealName}</h2><p>{revealDone?modeLabels[selectedMap?.mode||'']||selectedMap?.mode:'Определяем карту…'}</p><div className="draft-result-bars">{((state.mapCounts as {id:string;votes:number}[])||[]).map(x=><div key={x.id}><span>{x.id==='random'?'Случайная карта':maps.find(m=>m.id===x.id)?.name_ru}</span><b>{x.votes}</b></div>)}</div></div>}
   {d.phase==='PreferredHeroSelection'&&<><p>Предпочитаемый герой снижает его бановый счёт вашей команды на {Number(d.settings.preferredPenalty??5)}. Выбор необязателен.</p>
    <div className="draft-allies">{teamPreferred.map(x=><span key={x.playerId}>{x.nickname}: {hero(x.heroId)?.name_ru||'не выбран'}</span>)}</div>
    {renderHeroGrid(id=>void submitPreferred(preferred===id?null:id),preferred?[preferred]:[],preferredReady||busy||left===0,me.assigned_role||undefined)}
@@ -139,8 +149,8 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
    <div className="draft-allies">{teamBallots.map(x=><span key={x.playerId}>{x.nickname}: {x.picks.map(id=>hero(id)?.name_ru||id).join(', ')||'воздержался'}</span>)}</div>
    {renderHeroGrid(chooseHero,picks,myReady||busy||left===0)}
    <div className="draft-actions"><button className="draft-primary" disabled={myReady||busy} onClick={()=>void submit(picks,true)}>Готово</button><button disabled={myReady||busy} onClick={()=>void submit([],false)}>Сбросить</button><button disabled={myReady||busy} onClick={()=>void submit([],true)}>Воздержаться</button><span>Готовы: {snapshot?.readyCount}/{players.length}</span></div></>}
-  {d.phase==='HeroBanResult'&&<div className="draft-bans"><h2>ПОРЯДОК БАНОВ</h2><div className="draft-ban-grid">{standard.map(x=><div key={x.slot} className={x.side}><small>#{x.slot} · {x.side==='blue'?'СИНИЕ':'КРАСНЫЕ'}</small>{x.heroId?<><img src={asset(hero(x.heroId)?.image_url)} alt=""/><strong>{hero(x.heroId)?.name_ru}</strong></>:<strong>Нет кандидата</strong>}</div>)}</div><h3>БАН ЛОББИ</h3>{lobby?.heroId?<strong>{hero(lobby.heroId)?.name_ru}</strong>:<p>Нет дополнительного бана</p>}</div>}
-  {d.phase==='DraftCompleted'&&<div className="draft-final"><h2>МАТЧ ГОТОВ</h2><div className="draft-ban-grid">{standard.map(x=><div key={x.slot} className={x.side}>#{x.slot} · {x.heroId?hero(x.heroId)?.name_ru:'—'}</div>)}</div>{lobby?.heroId&&<p>Бан лобби: {hero(lobby.heroId)?.name_ru}</p>}<p>Ожидание администратора</p></div>}
+  {d.phase==='HeroBanResult'&&<div className="draft-bans"><h2>ПОРЯДОК БАНОВ</h2><div className="draft-ban-grid">{standard.map(x=><div key={x.slot} className={x.side}><small>#{x.slot} · {x.side==='blue'?'СИНИЕ':'КРАСНЫЕ'}</small>{x.heroId?<><img src={asset(hero(x.heroId)?.image_url)} alt=""/><strong>{hero(x.heroId)?.name_ru}</strong></>:<strong>Нет кандидата</strong>}</div>)}</div><h3>БАН ЛОББИ</h3>{lobby?.heroId?<div className="draft-lobby"><img src={asset(hero(lobby.heroId)?.image_url)} alt=""/><strong>{hero(lobby.heroId)?.name_ru}</strong></div>:<p>Нет дополнительного бана</p>}</div>}
+  {d.phase==='DraftCompleted'&&<div className="draft-final"><h2>МАТЧ ГОТОВ</h2><div className="draft-ban-grid">{standard.map(x=><div key={x.slot} className={x.side}>#{x.slot} · {x.heroId?hero(x.heroId)?.name_ru:'—'}</div>)}</div>{lobby?.heroId&&<p>Бан лобби: {hero(lobby.heroId)?.name_ru}</p>}<div className="draft-final-rosters"><section><h3>СИНИЕ</h3>{players.filter(p=>p.side==='blue').map(p=><div key={p.id}>{p.nickname} · {roleLabels[p.assigned_role||'']||'роль не назначена'}</div>)}</section><section><h3>КРАСНЫЕ</h3>{players.filter(p=>p.side==='red').map(p=><div key={p.id}>{p.nickname} · {roleLabels[p.assigned_role||'']||'роль не назначена'}</div>)}</section></div><p>Ожидание администратора</p></div>}
   {d.phase==='Cancelled'&&<p>Администратор отменил драфт.</p>}
   {message&&<p className="draft-error" role="alert">{message}</p>}
   </section><aside className="draft-roster red"><h2>КРАСНАЯ КОМАНДА</h2>{players.filter(p=>p.side==='red').map(p=><div key={p.id}>{p.nickname}<small>{roleLabels[p.assigned_role||'']||''}</small></div>)}</aside></div>

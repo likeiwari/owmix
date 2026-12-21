@@ -126,7 +126,11 @@ begin
  if p_start not in ('MapVoting','PreferredHeroSelection','HeroBanVoting') then raise exception 'Недопустимая фаза'; end if;
  select * into d from public.competitive_drafts where session_id=p_session for update;
  if found and d.match_number=s.match_number and d.phase not in ('Waiting','Cancelled','DraftCompleted') then raise exception 'Драфт уже запущен'; end if;
- v_phase:=p_start; v_state:='{}'::jsonb;
+ if found and d.match_number=s.match_number and d.phase='DraftCompleted' and p_workflow then
+  raise exception 'Сначала перейдите к следующему матчу';
+ end if;
+ v_phase:=p_start;
+ v_state:=case when found and d.match_number=s.match_number and p_start='HeroBanVoting' then d.state else '{}'::jsonb end;
  if v_phase='MapVoting' then v_state:=public.competitive_map_candidates(p_session,coalesce(d.settings,'{}'::jsonb)); end if;
  insert into public.competitive_drafts(session_id,match_number,phase,workflow,phase_version,deadline,paused_remaining,state)
  values(p_session,s.match_number,v_phase,p_workflow,coalesce(d.phase_version,0)+1,
