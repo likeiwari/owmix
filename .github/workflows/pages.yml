@@ -53,6 +53,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet build AdminApp/AdminApp.csproj -c Release
+      - run: pwsh -File Scripts/Validate-Catalog.ps1
   build:
     needs: [sql-test, desktop-build]
     runs-on: ubuntu-latest
