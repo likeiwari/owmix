@@ -1,12 +1,13 @@
 import {useCallback,useEffect,useState} from 'react';
 import {Route,Routes,useParams} from 'react-router-dom';
 import {supabase} from './client';
+import Competitive from './Competitive';
 
 type Session={id:string;code:string;name:string;phase:string;phase_state:Record<string,unknown>;timer_deadline:string|null;timer_remaining:number|null;timer_paused:boolean;match_number:number;active:boolean};
-type Player={id:string;nickname:string;side:'blue'|'red';approved:boolean;removed_at:string|null};
+type Player={id:string;nickname:string;side:'blue'|'red';approved:boolean;removed_at:string|null;assigned_role?:string|null};
 type Match={map_id:string|null;map_mode:string|null;blue_bans:string[];red_bans:string[];global_bans:string[]};
 type Item={id:string;name_en:string;mode?:string;role?:string;image_url?:string|null;votes?:number};
-const phases:Record<string,string>={waiting:'Waiting for the admin',map_vote:'Map voting',hero_blind:'Hero bans',complete:'Voting complete',ended:'Session ended'};
+const phases:Record<string,string>={waiting:'Ожидание администратора',map_vote:'Голосование по картам',hero_blind:'Баны героев',complete:'Голосование завершено',ended:'Сессия завершена'};
 
 function Join(){
   const {code,token}=useParams();
@@ -20,37 +21,39 @@ function Join(){
     return()=>clearInterval(timer);
   },[pending,code,token,name]);
   const join=async(e:React.FormEvent)=>{
-    e.preventDefault();if(!supabase)return setError('Website configuration is missing.');
+    e.preventDefault();if(!supabase)return setError('Сайт ещё не настроен.');
     setBusy(true);setError('');
     try{
       const {data:existing}=await supabase.auth.getSession();
       if(!existing.session){const {error}=await supabase.auth.signInAnonymously();if(error)throw error;}
       const {data,error:joinError}=await supabase.rpc('join_session',{p_code:code,p_token:token,p_nickname:name.trim()});
       if(joinError)throw joinError;
-      const participant=data?.[0];if(!participant)throw new Error('Could not join this session.');
+      const participant=data?.[0];if(!participant)throw new Error('Не удалось войти в сессию.');
       localStorage.setItem('ow-player-'+code,participant.player_id);
       localStorage.setItem('ow-session-'+code,participant.session_id);
       if(participant.approved)location.hash='#/play/'+code;else setPending(true);
-    }catch(x){setError(x instanceof Error?x.message:'Could not connect.');}
+    }catch(x){setError(x instanceof Error?x.message:'Не удалось подключиться.');}
     finally{setBusy(false);}
   };
-  return <main className="join"><header className="brand">OW <b>MIX DRAFT</b></header><form className="join-card" onSubmit={join}><div className="eyebrow">JOIN THE MIX</div><h1>{pending?'Waiting for approval':'Enter your in-game name'}</h1><p>{pending?'The admin needs to approve your request.':'Your invitation assigns your team automatically.'}</p>{!pending&&<><input value={name} onChange={e=>setName(e.target.value)} maxLength={24} minLength={1} placeholder="For example, Player#1234" required/><button disabled={busy}>{busy?'Connecting…':'Join Match'}</button></>}{error&&<div className="error">{error}</div>}</form></main>;
+  return <main className="join"><header className="brand">OW <b>MIX MANAGER</b></header><form className="join-card" onSubmit={join}><div className="eyebrow">ПРИСОЕДИНЕНИЕ К МАТЧУ</div><h1>{pending?'Ожидание одобрения':'Введите игровой ник'}</h1><p>{pending?'Администратор должен одобрить заявку.':'Команда определяется ссылкой приглашения.'}</p>{!pending&&<><input value={name} onChange={e=>setName(e.target.value)} maxLength={24} minLength={1} placeholder="Например, Игрок#1234" required/><button disabled={busy}>{busy?'Подключение…':'Войти в матч'}</button></>}{error&&<div className="error">{error}</div>}</form></main>;
 }
 
 function Play(){
   const {code}=useParams(),sid=localStorage.getItem('ow-session-'+code),pid=localStorage.getItem('ow-player-'+code);
   const [session,setSession]=useState<Session|null>(null),[player,setPlayer]=useState<Player|null>(null),[players,setPlayers]=useState<Player[]>([]),[match,setMatch]=useState<Match|null>(null),[catalog,setCatalog]=useState<Item[]>([]),[selected,setSelected]=useState<string[]>([]),[left,setLeft]=useState(0),[note,setNote]=useState(''),[error,setError]=useState('');
+  const [draftMatch,setDraftMatch]=useState<number|null>(null);
   const load=useCallback(async()=>{
     if(!supabase||!sid||!pid)return;
-    const [sr,pr,rr,mr]=await Promise.all([
+    const [sr,pr,rr,mr,dr]=await Promise.all([
       supabase.from('session_public').select('id,code,name,phase,phase_state,timer_deadline,timer_remaining,timer_paused,match_number,active').eq('id',sid).eq('code',code).maybeSingle(),
-      supabase.from('players').select('id,nickname,side,approved,removed_at').eq('id',pid).maybeSingle(),
-      supabase.from('players').select('id,nickname,side,approved,removed_at').eq('session_id',sid).is('removed_at',null),
-      supabase.from('matches').select('map_id,map_mode,blue_bans,red_bans,global_bans').eq('session_id',sid).order('number',{ascending:false}).limit(1).maybeSingle()
+      supabase.from('players').select('id,nickname,side,approved,removed_at,assigned_role').eq('id',pid).maybeSingle(),
+      supabase.from('players').select('id,nickname,side,approved,removed_at,assigned_role').eq('session_id',sid).is('removed_at',null),
+      supabase.from('matches').select('map_id,map_mode,blue_bans,red_bans,global_bans').eq('session_id',sid).order('number',{ascending:false}).limit(1).maybeSingle(),
+      supabase.from('competitive_drafts').select('match_number').eq('session_id',sid).maybeSingle()
     ]);
     if(sr.error||pr.error){setError(sr.error?.message||pr.error?.message||'Connection failed.');return;}
     if(!sr.data||!pr.data){setError('Session unavailable or access removed.');return;}
-    const next=sr.data as Session;setSession(next);setPlayer(pr.data as Player);setPlayers((rr.data||[]) as Player[]);setMatch(mr.data as Match|null);setError('');
+    const next=sr.data as Session;setSession(next);setPlayer(pr.data as Player);setPlayers((rr.data||[]) as Player[]);setMatch(mr.data as Match|null);setDraftMatch(dr.data?.match_number||null);setError('');
     const {data:vote}=await supabase.from('votes').select('picks').eq('session_id',sid).eq('match_number',next.match_number).eq('phase_key',next.phase).eq('voter_id',pid).maybeSingle();
     setSelected(vote?.picks||[]);
     if(next.phase==='complete'){
@@ -79,6 +82,7 @@ function Play(){
   if(error)return <main className="center error">{error}</main>;
   if(!session||!player)return <main className="center">Connecting to match…</main>;
   if(player.removed_at||!player.approved)return <main className="center">{player.removed_at?'You were removed from this session.':'Waiting for admin approval…'}</main>;
+  if(session.active&&draftMatch===session.match_number)return <Competitive sid={sid} pid={pid} sessionName={session.name} players={players} me={player}/>;
   const pool=(session.phase_state.pool as Item[]|undefined)||[];
   const label=(id:string)=>catalog.find(x=>x.id===id)?.name_en||pool.find(x=>x.id===id)?.name_en||id;
   const mapResult=(session.phase_state.result as Item[]|undefined)||[];

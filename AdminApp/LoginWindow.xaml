@@ -1,7 +1,7 @@
 <Window x:Class="OWMixDraft.LoginWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OW Mix Draft · Account" Width="460" Height="560"
+        Title="OW Mix Manager · Аккаунт" Width="460" Height="560"
         MinWidth="400" MinHeight="500" ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterOwner"
         Background="#11151C" Foreground="#F4F6FB">
   <Window.Resources>
@@ -34,38 +34,38 @@
       <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <StackPanel>
-      <TextBlock Text="OW MIX DRAFT" FontSize="22" FontWeight="Bold" Foreground="#55A7FF"/>
-      <TextBlock Text="ADMIN ACCOUNT" Margin="0,4,0,0" Foreground="#9BA8B8" FontSize="11" FontWeight="Bold"/>
+      <TextBlock Text="OW MIX MANAGER" FontSize="22" FontWeight="Bold" Foreground="#55A7FF"/>
+      <TextBlock Text="АККАУНТ АДМИНИСТРАТОРА" Margin="0,4,0,0" Foreground="#9BA8B8" FontSize="11" FontWeight="Bold"/>
     </StackPanel>
     <Grid Grid.Row="1" Margin="0,24,0,20">
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <Button x:Name="SignInTab" Content="Log in" Click="ShowSignIn" Margin="0,0,5,0" Height="42" Background="#237FD6"/>
-      <Button x:Name="RegisterTab" Grid.Column="1" Content="Register" Click="ShowRegister" Margin="5,0,0,0" Height="42" Background="#283340"/>
+      <Button x:Name="SignInTab" Content="Войти" Click="ShowSignIn" Margin="0,0,5,0" Height="42" Background="#237FD6"/>
+      <Button x:Name="RegisterTab" Grid.Column="1" Content="Регистрация" Click="ShowRegister" Margin="5,0,0,0" Height="42" Background="#283340"/>
     </Grid>
     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
     <Grid>
       <StackPanel x:Name="SignInForm">
         <TextBlock Text="Email"/>
         <TextBox x:Name="SignInEmail" Style="{StaticResource Field}"/>
-        <TextBlock Text="Password"/>
+        <TextBlock Text="Пароль"/>
         <PasswordBox x:Name="SignInPassword" Style="{StaticResource PasswordField}"/>
-        <Button Content="No account? Register" Click="ShowRegister" Background="Transparent" Foreground="#7AB9F8" HorizontalAlignment="Left" Padding="0,5" Margin="0"/>
-        <Button Content="Resend confirmation email" Click="Resend" Background="Transparent" Foreground="#7AB9F8" HorizontalAlignment="Left" Padding="0,5" Margin="0"/>
+        <Button Content="Нет аккаунта? Зарегистрироваться" Click="ShowRegister" Background="Transparent" Foreground="#7AB9F8" HorizontalAlignment="Left" Padding="0,5" Margin="0"/>
+        <Button Content="Отправить письмо подтверждения повторно" Click="Resend" Background="Transparent" Foreground="#7AB9F8" HorizontalAlignment="Left" Padding="0,5" Margin="0"/>
       </StackPanel>
       <StackPanel x:Name="RegisterForm" Visibility="Collapsed">
         <TextBlock Text="Email"/>
         <TextBox x:Name="RegisterEmail" Style="{StaticResource Field}"/>
-        <TextBlock Text="Password (at least 6 characters)"/>
+        <TextBlock Text="Пароль (не менее 6 символов)"/>
         <PasswordBox x:Name="RegisterPassword" Style="{StaticResource PasswordField}"/>
-        <TextBlock Text="Confirm password"/>
+        <TextBlock Text="Повторите пароль"/>
         <PasswordBox x:Name="ConfirmPassword" Style="{StaticResource PasswordField}"/>
-        <Button Content="Already registered? Log in" Click="ShowSignIn" Background="Transparent" Foreground="#7AB9F8" HorizontalAlignment="Left" Padding="0,5" Margin="0"/>
+        <Button Content="Уже зарегистрированы? Войти" Click="ShowSignIn" Background="Transparent" Foreground="#7AB9F8" HorizontalAlignment="Left" Padding="0,5" Margin="0"/>
       </StackPanel>
     </Grid>
     </ScrollViewer>
     <Grid Grid.Row="3" Margin="0,14,0,0">
-      <Button x:Name="SignInAction" Content="Log in" Click="SignIn" Height="48" Background="#237FD6" Margin="0"/>
-      <Button x:Name="RegisterAction" Content="Register account" Click="Register" Height="48" Background="#237FD6" Margin="0" Visibility="Collapsed"/>
+      <Button x:Name="SignInAction" Content="Войти" Click="SignIn" Height="48" Background="#237FD6" Margin="0"/>
+      <Button x:Name="RegisterAction" Content="Зарегистрироваться" Click="Register" Height="48" Background="#237FD6" Margin="0" Visibility="Collapsed"/>
     </Grid>
     <TextBlock x:Name="StatusText" Grid.Row="4" TextWrapping="Wrap" Foreground="#FF858F" Margin="0,12,0,0" MinHeight="24"/>
   </Grid>

@@ -10,7 +10,7 @@ public partial class SettingsWindow : Window
     {
         if (!Uri.TryCreate(SupabaseUrl, UriKind.Absolute, out var u) || u.Scheme != "https" ||
             (!string.IsNullOrWhiteSpace(SiteUrl) && (!Uri.TryCreate(SiteUrl, UriKind.Absolute, out var s) || s.Scheme != "https")) || string.IsNullOrWhiteSpace(PublishableKey))
-        { MessageBox.Show("Enter a valid Supabase HTTPS URL and publishable key. The website URL may be added later."); return; }
+        { MessageBox.Show("Введите правильный HTTPS-адрес Supabase и публичный ключ. Адрес сайта можно указать позже."); return; }
         DialogResult=true;
     }
 }

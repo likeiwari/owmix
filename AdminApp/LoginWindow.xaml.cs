@@ -52,7 +52,7 @@ public partial class LoginWindow : Window
     async void SignIn(object sender, RoutedEventArgs e)
     {
         if (!ValidEmail(SignInEmail.Text) || string.IsNullOrEmpty(SignInPassword.Password))
-        { SetMessage("Enter a valid email address and password."); return; }
+        { SetMessage("Введите правильный email и пароль."); return; }
         Email = SignInEmail.Text.Trim();
         Password = SignInPassword.Password;
         IsRegistration = false;
@@ -63,9 +63,9 @@ public partial class LoginWindow : Window
     async void Register(object sender, RoutedEventArgs e)
     {
         if (!ValidEmail(RegisterEmail.Text) || RegisterPassword.Password.Length < 6)
-        { SetMessage("Enter a valid email address and a password of at least 6 characters."); return; }
+        { SetMessage("Введите правильный email и пароль не короче 6 символов."); return; }
         if (RegisterPassword.Password != ConfirmPassword.Password)
-        { SetMessage("Passwords do not match."); return; }
+        { SetMessage("Пароли не совпадают."); return; }
         Email = RegisterEmail.Text.Trim();
         Password = RegisterPassword.Password;
         IsRegistration = true;
@@ -76,7 +76,7 @@ public partial class LoginWindow : Window
     async void Resend(object sender, RoutedEventArgs e)
     {
         if (!ValidEmail(SignInEmail.Text))
-        { SetMessage("Enter your email address first."); return; }
+        { SetMessage("Сначала введите email."); return; }
         Email = SignInEmail.Text.Trim();
         IsRegistration = false;
         IsResend = true;
@@ -90,14 +90,14 @@ public partial class LoginWindow : Window
         RegisterForm.IsEnabled = false;
         SignInAction.IsEnabled = false;
         RegisterAction.IsEnabled = false;
-        SetMessage("Connecting…", false);
+        SetMessage("Подключение…", false);
         try
         {
             if (await Submit(this)) DialogResult = true;
         }
         catch
         {
-            SetMessage("Could not connect. Check your internet connection and try again.");
+            SetMessage("Не удалось подключиться. Проверьте интернет-соединение.");
         }
         finally
         {

@@ -10,6 +10,6 @@ const hashError = new URLSearchParams(location.hash.replace(/^#/, '')).get('erro
 const verificationError = queryError || hashError;
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {confirmed ? <main className="center"><div className="join-card"><div className="eyebrow">OW MIX DRAFT</div><h1>{verificationError ? 'Verification failed' : 'Email confirmed'}</h1><p>{verificationError || 'Return to the desktop app and choose Sign in.'}</p></div></main> : <HashRouter><App /></HashRouter>}
+    {confirmed ? <main className="center"><div className="join-card"><div className="eyebrow">OW MIX MANAGER</div><h1>{verificationError ? 'Ошибка подтверждения' : 'Email подтверждён'}</h1><p>{verificationError || 'Вернитесь в приложение и нажмите «Войти».'}</p></div></main> : <HashRouter><App /></HashRouter>}
   </React.StrictMode>
 );

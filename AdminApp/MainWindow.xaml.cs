@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace OWMixDraft;
@@ -19,9 +20,14 @@ public partial class MainWindow : Window
     int remaining;
     bool paused;
     bool connectionsLocked;
-    sealed record PlayerEntry(string Id, string Nickname, bool Approved)
+    bool competitiveActive;
+    sealed record PlayerEntry(string Id, string Nickname, bool Approved, string? Role)
     {
-        public override string ToString() => Approved ? Nickname : "[PENDING] " + Nickname;
+        public override string ToString() => (Approved ? "" : "[ОЖИДАЕТ] ") + Nickname + (Role == null ? "" : " · " + Role);
+    }
+    sealed record CatalogEntry(string Id, string Name, bool Enabled = true)
+    {
+        public override string ToString() => (Enabled ? "● " : "○ ") + Name;
     }
     public MainWindow()
     {
@@ -39,7 +45,7 @@ public partial class MainWindow : Window
         key = Environment.GetEnvironmentVariable("OW_SUPABASE_ANON_KEY") ?? key;
         site = (Environment.GetEnvironmentVariable("OW_SITE_URL") ?? site)?.TrimEnd('/');
         if (string.IsNullOrWhiteSpace(site)) site = "https://likeiwari.github.io/owmix";
-        Connection.Text = url != null && key != null ? "● Supabase configured" : "● Configure Supabase";
+        Connection.Text = url != null && key != null ? "● Supabase подключён" : "● Настройте Supabase";
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         timer.Tick += (_, _) => RenderTimer();
         timer.Start();
@@ -49,7 +55,7 @@ public partial class MainWindow : Window
     }
     async Task<JsonDocument> Request(string method, string path, object? body = null)
     {
-        if (url == null || key == null) throw new Exception("Enter the Supabase URL and publishable key in Settings.");
+        if (url == null || key == null) throw new Exception("Укажите адрес Supabase и публичный ключ в настройках.");
         using var request = new HttpRequestMessage(new HttpMethod(method), url + path);
         request.Headers.Add("apikey", key);
         if (jwt != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
@@ -75,7 +81,7 @@ public partial class MainWindow : Window
                 if (form.IsResend)
                 {
                     using var resend = await Request("POST", "/auth/v1/resend" + redirect, new { type = "signup", email = form.Email });
-                    form.SetMessage("Confirmation email requested. Check your inbox and spam folder.", false);
+                    form.SetMessage("Письмо отправлено. Проверьте входящие и папку спама.", false);
                     return false;
                 }
                 if (form.IsRegistration)
@@ -83,7 +89,7 @@ public partial class MainWindow : Window
                     using var signup = await Request("POST", "/auth/v1/signup" + redirect, new { email = form.Email, password = form.Password });
                     if (!signup.RootElement.TryGetProperty("access_token", out var token) || token.ValueKind != JsonValueKind.String)
                     {
-                        form.SwitchToSignIn("Check your email to confirm the account, then sign in. Already registered? Use your existing password.");
+                        form.SwitchToSignIn("Подтвердите аккаунт через письмо, затем войдите. Если аккаунт уже есть, используйте свой пароль.");
                         return false;
                     }
                     jwt = token.GetString();
@@ -112,7 +118,7 @@ public partial class MainWindow : Window
     static string FriendlyAuthError(Exception ex)
     {
         if (ex is HttpRequestException or TaskCanceledException)
-            return "Cannot reach Supabase. Check your internet connection and try again.";
+            return "Нет связи с Supabase. Проверьте интернет-соединение.";
         try
         {
             using var error = JsonDocument.Parse(ex.Message);
@@ -120,18 +126,18 @@ public partial class MainWindow : Window
             var code = root.TryGetProperty("error_code", out var value) ? value.GetString() : "";
             return code switch
             {
-                "invalid_credentials" => "Email or password is incorrect. If you have no account, choose Register.",
-                "email_not_confirmed" => "Confirm your email before signing in. Use Resend confirmation email if needed.",
-                "user_already_exists" => "An account with this email already exists. Sign in instead.",
-                "signup_disabled" => "Registration is disabled in this Supabase project.",
-                "email_address_invalid" => "Enter a valid email address.",
-                "weak_password" => "Choose a stronger password.",
-                "over_email_send_rate_limit" => "Too many emails requested. Wait a few minutes before trying again.",
-                "over_request_rate_limit" => "Too many attempts. Wait a few minutes before trying again.",
-                _ => "Authentication failed. Check your details and try again."
+                "invalid_credentials" => "Неверный email или пароль. Если аккаунта нет, выберите «Регистрация».",
+                "email_not_confirmed" => "Подтвердите email. При необходимости отправьте письмо повторно.",
+                "user_already_exists" => "Аккаунт с таким email уже существует. Войдите.",
+                "signup_disabled" => "Регистрация отключена в проекте Supabase.",
+                "email_address_invalid" => "Введите правильный email.",
+                "weak_password" => "Выберите более надёжный пароль.",
+                "over_email_send_rate_limit" => "Слишком много писем. Подождите несколько минут.",
+                "over_request_rate_limit" => "Слишком много попыток. Подождите несколько минут.",
+                _ => "Не удалось войти. Проверьте данные и повторите попытку."
             };
         }
-        catch { return "Authentication failed. Check your details and try again."; }
+        catch { return "Не удалось войти. Проверьте данные и повторите попытку."; }
     }
     async void Restore_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
@@ -140,7 +146,7 @@ public partial class MainWindow : Window
     });
     async void Register_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        if (jwt != null) throw new Exception("You are already signed in.");
+        if (jwt != null) throw new Exception("Вы уже вошли.");
         await Login(true);
     });
     async Task RestoreLatestSession()
@@ -157,7 +163,7 @@ public partial class MainWindow : Window
         CurrentSession.Text = SessionName.Text + "  ·  " + sessionCode;
         RefreshLinks();
         await LoadSession();
-        Log("Restored session " + sessionCode);
+        Log("Сессия восстановлена: " + sessionCode);
     }
     async void Create_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
@@ -172,37 +178,47 @@ public partial class MainWindow : Window
         redToken = s.GetProperty("red_token").GetString();
         RefreshLinks();
         CurrentSession.Text = SessionName.Text + "  ·  " + code;
-        Log("Created session " + code);
+        Log("Сессия создана: " + code);
         await LoadSession();
     });
-    void CopyBlue_Click(object sender, RoutedEventArgs e) { if (blueLink != null) Clipboard.SetText(blueLink); else MessageBox.Show("Set the public website URL in Settings to copy an invite link."); }
-    void CopyRed_Click(object sender, RoutedEventArgs e) { if (redLink != null) Clipboard.SetText(redLink); else MessageBox.Show("Set the public website URL in Settings to copy an invite link."); }
+    void CopyBlue_Click(object sender, RoutedEventArgs e) { if (blueLink != null) Clipboard.SetText(blueLink); else MessageBox.Show("Укажите адрес сайта в настройках."); }
+    void CopyRed_Click(object sender, RoutedEventArgs e) { if (redLink != null) Clipboard.SetText(redLink); else MessageBox.Show("Укажите адрес сайта в настройках."); }
     PlayerEntry SelectedPlayer() => (BlueList.SelectedItem as PlayerEntry ?? RedList.SelectedItem as PlayerEntry)
-        ?? throw new Exception("Select a player in either team list.");
+        ?? throw new Exception("Выберите игрока в одной из команд.");
     async void RemovePlayer_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         var player = SelectedPlayer();
         using var _ = await Request("PATCH", "/rest/v1/players?id=eq." + player.Id, new { removed_at = DateTimeOffset.UtcNow });
-        Log("Removed " + player.Nickname);
+        Log("Игрок удалён: " + player.Nickname);
         await LoadSession();
     });
     async void ApprovePlayer_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         var player = SelectedPlayer();
         using var _ = await Request("PATCH", "/rest/v1/players?id=eq." + player.Id, new { approved = true });
-        Log("Approved " + player.Nickname);
+        Log("Игрок одобрен: " + player.Nickname);
         await LoadSession();
     });
+    async Task AssignRole(string role)
+    {
+        var player = SelectedPlayer();
+        using var _ = await Request("PATCH", "/rest/v1/players?id=eq." + player.Id, new { assigned_role = role });
+        Log(player.Nickname + " → " + role);
+        await LoadSession();
+    }
+    async void AssignTank_Click(object sender, RoutedEventArgs e) => await Guard(async () => await AssignRole("Tank"));
+    async void AssignDamage_Click(object sender, RoutedEventArgs e) => await Guard(async () => await AssignRole("Damage"));
+    async void AssignSupport_Click(object sender, RoutedEventArgs e) => await Guard(async () => await AssignRole("Support"));
     async void Lock_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
-        await Update(new { connection_locked = !connectionsLocked }, connectionsLocked ? "New joins unlocked" : "New joins locked"));
+        await Update(new { connection_locked = !connectionsLocked }, connectionsLocked ? "Вход открыт" : "Вход закрыт"));
     async void Regenerate_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        if (sessionId == null) throw new Exception("No active session.");
+        if (sessionId == null) throw new Exception("Нет активной сессии.");
         var blue = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         var red = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         using var _ = await Request("PATCH", "/rest/v1/sessions?id=eq." + sessionId, new { blue_token = blue, red_token = red });
         blueToken = blue; redToken = red; RefreshLinks();
-        Log("Invitation links regenerated");
+        Log("Ссылки приглашения обновлены");
     });
     void Settings_Click(object sender, RoutedEventArgs e)
     {
@@ -214,7 +230,7 @@ public partial class MainWindow : Window
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OWMixDraft");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "appsettings.json"), JsonSerializer.Serialize(new { SupabaseUrl = url, SupabaseAnonKey = key, SiteUrl = site }));
-        Connection.Text = "● Supabase configured";
+        Connection.Text = "● Supabase подключён";
     }
     void OpenSite_Click(object sender, RoutedEventArgs e) { if (site != null) Process.Start(new ProcessStartInfo(site) { UseShellExecute = true }); }
     void RefreshLinks()
@@ -224,7 +240,7 @@ public partial class MainWindow : Window
     }
     async Task Update(object patch, string message)
     {
-        if (sessionId == null) throw new Exception("Create a session first.");
+        if (sessionId == null) throw new Exception("Сначала создайте сессию.");
         using var _ = await Request("PATCH", "/rest/v1/sessions?id=eq." + sessionId, patch);
         Log(message);
         await LoadSession();
@@ -232,24 +248,94 @@ public partial class MainWindow : Window
     async void Map_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         if (sessionId == null) throw new Exception("Create a session first.");
-        using var _ = await Request("POST", "/rest/v1/rpc/start_map_vote", new { p_session = sessionId });
-        Log("Map voting started");
+        using var _ = await Request("POST", "/rest/v1/rpc/start_competitive_draft", new { p_session = sessionId, p_workflow = false, p_start = "MapVoting" });
+        Log("Голосование по картам запущено");
         await LoadSession();
     });
     async void Heroes_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         if (sessionId == null) throw new Exception("Create a session first.");
-        using var _ = await Request("POST", "/rest/v1/rpc/start_hero_vote", new { p_session = sessionId });
-        Log("Hero voting started");
+        using var _ = await Request("POST", "/rest/v1/rpc/start_competitive_draft", new { p_session = sessionId, p_workflow = false, p_start = "HeroBanVoting" });
+        Log("Голосование за баны запущено");
         await LoadSession();
     });
+    async Task SaveCompetitiveSettings()
+    {
+        if (sessionId == null) throw new Exception("Создайте сессию.");
+        static int Seconds(string value) => int.TryParse(value, out var n) && n >= 5 && n <= 300 ? n : throw new Exception("Введите время от 5 до 300 секунд.");
+        if (!int.TryParse(PreferredPenalty.Text, out var penalty) || penalty < 0 || penalty > 10)
+            throw new Exception("Штраф должен быть от 0 до 10.");
+        using var _ = await Request("POST", "/rest/v1/rpc/set_competitive_settings", new
+        {
+            p_session = sessionId,
+            p_settings = new
+            {
+                mapSeconds = Seconds(MapSeconds.Text),
+                preferredSeconds = Seconds(PreferredSeconds.Text),
+                heroSeconds = Seconds(HeroSeconds.Text),
+                resultSeconds = Seconds(ResultSeconds.Text),
+                preferredPenalty = penalty,
+                lobbyBan = LobbyBanToggle.IsChecked == true,
+                recentMapExclusion = RecentMapsToggle.IsChecked == true
+            }
+        });
+    }
+    async void SaveDraftSettings_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        await SaveCompetitiveSettings();
+        Log("Правила сохранены");
+        await LoadSession();
+    });
+    async void StartDraft_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        await SaveCompetitiveSettings();
+        using var _ = await Request("POST", "/rest/v1/rpc/start_competitive_draft", new { p_session = sessionId, p_workflow = true, p_start = "MapVoting" });
+        Log("Драфт запущен");
+        await LoadSession();
+    });
+    async Task ControlDraft(string action, int amount = 0, string? value = null)
+    {
+        if (sessionId == null) throw new Exception("Создайте сессию.");
+        using var _ = await Request("POST", "/rest/v1/rpc/control_competitive_draft", new { p_session = sessionId, p_action = action, p_amount = amount, p_value = value });
+        await LoadSession();
+    }
+    async void RestartDraft_Click(object sender, RoutedEventArgs e) => await Guard(async () => await ControlDraft("restart"));
+    async void ExtendDraft_Click(object sender, RoutedEventArgs e) => await Guard(async () => await ControlDraft("extend", 10));
+    async void CancelDraft_Click(object sender, RoutedEventArgs e) => await Guard(async () => await ControlDraft("cancel"));
+    async void OverrideMap_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(OverrideMapId.Text)) throw new Exception("Введите ID карты.");
+        await ControlDraft("map_override", 0, OverrideMapId.Text.Trim());
+    });
+    async void OverrideHero_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (!int.TryParse(OverrideHeroSlot.Text, out var slot) || slot is < 1 or > 5) throw new Exception("Номер слота: от 1 до 5.");
+        await ControlDraft("hero_override", slot, string.IsNullOrWhiteSpace(OverrideHeroId.Text) ? null : OverrideHeroId.Text.Trim());
+    });
+    async Task SetCatalogEnabled(string kind, string id, bool enabled)
+    {
+        if (sessionId == null) throw new Exception("Создайте сессию.");
+        using var _ = await Request("POST", "/rest/v1/rpc/set_competitive_catalog_enabled", new { p_session = sessionId, p_kind = kind, p_id = id, p_enabled = enabled });
+        Log((enabled ? "Включено: " : "Выключено: ") + id);
+        await LoadSession();
+    }
+    string SelectedCatalogId(ListBox list) => (list.SelectedItem as CatalogEntry)?.Id ?? throw new Exception("Выберите элемент списка.");
+    string SelectedModeId() => (ModeCatalogList.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? throw new Exception("Выберите режим.");
+    async void EnableMap_Click(object sender, RoutedEventArgs e) => await Guard(async () => await SetCatalogEnabled("map", SelectedCatalogId(MapCatalogList), true));
+    async void DisableMap_Click(object sender, RoutedEventArgs e) => await Guard(async () => await SetCatalogEnabled("map", SelectedCatalogId(MapCatalogList), false));
+    async void EnableHero_Click(object sender, RoutedEventArgs e) => await Guard(async () => await SetCatalogEnabled("hero", SelectedCatalogId(HeroCatalogList), true));
+    async void DisableHero_Click(object sender, RoutedEventArgs e) => await Guard(async () => await SetCatalogEnabled("hero", SelectedCatalogId(HeroCatalogList), false));
+    async void EnableMode_Click(object sender, RoutedEventArgs e) => await Guard(async () => await SetCatalogEnabled("mode", SelectedModeId(), true));
+    async void DisableMode_Click(object sender, RoutedEventArgs e) => await Guard(async () => await SetCatalogEnabled("mode", SelectedModeId(), false));
     async void Pause_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
+        if (competitiveActive) { await ControlDraft(paused ? "resume" : "pause"); return; }
         if (paused) await Update(new { timer_paused = false, timer_remaining = (int?)null, timer_deadline = DateTimeOffset.UtcNow.AddSeconds(remaining) }, "Timer resumed");
         else await Update(new { timer_paused = true, timer_remaining = deadline.HasValue ? Math.Max(0, (int)Math.Ceiling((deadline.Value - DateTimeOffset.UtcNow).TotalSeconds)) : 0, timer_deadline = (DateTimeOffset?)null }, "Timer paused");
     });
     async void Finish_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
+        if (competitiveActive) { await ControlDraft("skip"); return; }
         if (sessionId == null) throw new Exception("No active session.");
         using var current = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=phase");
         var phase = current.RootElement[0].GetProperty("phase").GetString();
@@ -292,25 +378,89 @@ public partial class MainWindow : Window
         if (sessionId == null) return;
         try
         {
-            using var result = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=phase,timer_deadline,timer_remaining,timer_paused,connection_locked");
+            using var result = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=phase,timer_deadline,timer_remaining,timer_paused,connection_locked,match_number");
             if (result.RootElement.GetArrayLength() == 0) return;
             var s = result.RootElement[0];
             Phase.Text = s.GetProperty("phase").GetString()?.ToUpperInvariant();
             paused = s.GetProperty("timer_paused").GetBoolean();
             connectionsLocked = s.GetProperty("connection_locked").GetBoolean();
-            LockButton.Content = connectionsLocked ? "Unlock New Joins" : "Lock New Joins";
+            LockButton.Content = connectionsLocked ? "Открыть вход" : "Закрыть вход";
             remaining = s.GetProperty("timer_remaining").ValueKind == JsonValueKind.Number ? s.GetProperty("timer_remaining").GetInt32() : 0;
             deadline = s.GetProperty("timer_deadline").ValueKind == JsonValueKind.String ? s.GetProperty("timer_deadline").GetDateTimeOffset() : null;
-            using var roster = await Request("GET", "/rest/v1/players?session_id=eq." + sessionId + "&removed_at=is.null&select=id,nickname,side,approved");
+            using var roster = await Request("GET", "/rest/v1/players?session_id=eq." + sessionId + "&removed_at=is.null&select=id,nickname,side,approved,assigned_role");
             BlueList.Items.Clear(); RedList.Items.Clear();
             foreach (var p in roster.RootElement.EnumerateArray())
             {
-                var entry = new PlayerEntry(p.GetProperty("id").GetString()!, p.GetProperty("nickname").GetString()!, p.GetProperty("approved").GetBoolean());
+                var entry = new PlayerEntry(p.GetProperty("id").GetString()!, p.GetProperty("nickname").GetString()!, p.GetProperty("approved").GetBoolean(), p.GetProperty("assigned_role").ValueKind == JsonValueKind.String ? p.GetProperty("assigned_role").GetString() : null);
                 if (p.GetProperty("side").GetString() == "blue") BlueList.Items.Add(entry);
                 else RedList.Items.Add(entry);
             }
+            if (MapCatalogList.Items.Count == 0)
+            {
+                using var maps = await Request("GET", "/rest/v1/map_catalog?select=id,name_ru&competitive_eligible=eq.true&order=name_ru");
+                foreach (var item in maps.RootElement.EnumerateArray())
+                    MapCatalogList.Items.Add(new CatalogEntry(item.GetProperty("id").GetString()!, item.GetProperty("name_ru").GetString()!));
+                using var heroes = await Request("GET", "/rest/v1/hero_catalog?select=id,name_ru&competitive_eligible=eq.true&order=name_ru");
+                foreach (var item in heroes.RootElement.EnumerateArray())
+                    HeroCatalogList.Items.Add(new CatalogEntry(item.GetProperty("id").GetString()!, item.GetProperty("name_ru").GetString()!));
+            }
+            competitiveActive = false;
+            try
+            {
+                using var draftResponse = await Request("POST", "/rest/v1/rpc/competitive_snapshot", new { p_session = sessionId });
+                var snapshot = draftResponse.RootElement;
+                if (snapshot.ValueKind == JsonValueKind.Object && snapshot.TryGetProperty("draft", out var draft)
+                    && draft.ValueKind == JsonValueKind.Object && draft.GetProperty("match_number").GetInt32() == s.GetProperty("match_number").GetInt32())
+                {
+                    var draftPhase = draft.GetProperty("phase").GetString() ?? "Waiting";
+                    var draftSettings = draft.GetProperty("settings");
+                    RefreshCatalogState(MapCatalogList, draftSettings, "disabledMaps");
+                    RefreshCatalogState(HeroCatalogList, draftSettings, "disabledHeroes");
+                    Phase.Text = DraftPhaseLabel(draftPhase);
+                    competitiveActive = draftPhase is "MapVoting" or "MapResult" or "PreferredHeroSelection" or "HeroBanVoting" or "HeroBanResult";
+                    var draftDeadline = draft.GetProperty("deadline");
+                    deadline = draftDeadline.ValueKind == JsonValueKind.String ? draftDeadline.GetDateTimeOffset() : null;
+                    var pauseValue = draft.GetProperty("paused_remaining");
+                    paused = pauseValue.ValueKind == JsonValueKind.Number;
+                    remaining = paused ? pauseValue.GetInt32() : 0;
+                    DraftInfo.Text = $"{DraftPhaseLabel(draftPhase)}  ·  Готовы: {snapshot.GetProperty("readyCount").GetInt32()} / {BlueList.Items.Count + RedList.Items.Count}";
+                    DraftDetails.Items.Clear();
+                    var state = draft.GetProperty("state");
+                    if (state.TryGetProperty("candidates", out var candidates) && candidates.ValueKind == JsonValueKind.Array)
+                        DraftDetails.Items.Add("Карты: " + string.Join(" · ", candidates.EnumerateArray().Select(x => x.GetString())));
+                    if (state.TryGetProperty("mapWinner", out var winner)) DraftDetails.Items.Add("Выбрана карта: " + winner.GetString());
+                    if (state.TryGetProperty("heroBans", out var bans) && bans.ValueKind == JsonValueKind.Array)
+                        foreach (var ban in bans.EnumerateArray()) DraftDetails.Items.Add($"Бан #{ban.GetProperty("slot").GetInt32()} · {ban.GetProperty("side").GetString()}: {(ban.GetProperty("heroId").ValueKind == JsonValueKind.String ? ban.GetProperty("heroId").GetString() : "—")}");
+                    if (state.TryGetProperty("lobbyBan", out var lobbyBan) && lobbyBan.ValueKind == JsonValueKind.Object)
+                        DraftDetails.Items.Add("Бан лобби: " + lobbyBan.GetProperty("heroId").GetString());
+                    if (snapshot.TryGetProperty("alliedBallots", out var ballots) && ballots.ValueKind == JsonValueKind.Array && draftPhase == "HeroBanVoting")
+                        foreach (var ballot in ballots.EnumerateArray())
+                            DraftDetails.Items.Add(ballot.GetProperty("nickname").GetString() + ": " + string.Join(" → ", ballot.GetProperty("picks").EnumerateArray().Select(x => x.GetString())));
+                }
+            }
+            catch { DraftInfo.Text = "Драфт недоступен. Проверьте миграции 008–010."; }
         }
         catch { Connection.Text = "● Connection error"; }
+    }
+    static string DraftPhaseLabel(string phase) => phase switch
+    {
+        "Waiting" => "Ожидание", "MapVoting" => "Голосование по картам", "MapResult" => "Карта выбрана",
+        "PreferredHeroSelection" => "Выбор героев", "HeroBanVoting" => "Голосование за баны",
+        "HeroBanResult" => "Баны определены", "DraftCompleted" => "Матч готов", "Cancelled" => "Драфт отменён",
+        _ => phase
+    };
+    static void RefreshCatalogState(ListBox list, JsonElement settings, string key)
+    {
+        var disabled = settings.TryGetProperty(key, out var values) && values.ValueKind == JsonValueKind.Array
+            ? values.EnumerateArray().Select(x => x.GetString()).Where(x => x != null).ToHashSet()
+            : new HashSet<string?>();
+        var selectedId = (list.SelectedItem as CatalogEntry)?.Id;
+        for (var i = 0; i < list.Items.Count; i++)
+        {
+            if (list.Items[i] is not CatalogEntry item || item.Enabled == !disabled.Contains(item.Id)) continue;
+            list.Items[i] = item with { Enabled = !disabled.Contains(item.Id) };
+        }
+        if (selectedId != null) list.SelectedItem = list.Items.Cast<CatalogEntry>().FirstOrDefault(x => x.Id == selectedId);
     }
     void RenderTimer()
     {
