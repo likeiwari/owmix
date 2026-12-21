@@ -4,7 +4,7 @@ import {supabase} from './client';
 import Competitive from './Competitive';
 
 type Session={id:string;code:string;name:string;phase:string;phase_state:Record<string,unknown>;timer_deadline:string|null;timer_remaining:number|null;timer_paused:boolean;match_number:number;active:boolean};
-type Player={id:string;nickname:string;side:'blue'|'red';approved:boolean;removed_at:string|null;assigned_role?:string|null};
+type Player={id:string;nickname:string;side:'blue'|'red';approved:boolean;removed_at:string|null;assigned_role?:string|null;last_seen?:string|null};
 type Match={map_id:string|null;map_mode:string|null;blue_bans:string[];red_bans:string[];global_bans:string[]};
 type Item={id:string;name_en:string;mode?:string;role?:string;image_url?:string|null;votes?:number};
 const phases:Record<string,string>={waiting:'Ожидание администратора',map_vote:'Голосование по картам',hero_blind:'Баны героев',complete:'Голосование завершено',ended:'Сессия завершена'};
@@ -46,8 +46,8 @@ function Play(){
     if(!supabase||!sid||!pid)return;
     const [sr,pr,rr,mr,dr]=await Promise.all([
       supabase.from('session_public').select('id,code,name,phase,phase_state,timer_deadline,timer_remaining,timer_paused,match_number,active').eq('id',sid).eq('code',code).maybeSingle(),
-      supabase.from('players').select('id,nickname,side,approved,removed_at,assigned_role').eq('id',pid).maybeSingle(),
-      supabase.from('players').select('id,nickname,side,approved,removed_at,assigned_role').eq('session_id',sid).is('removed_at',null),
+      supabase.from('players').select('id,nickname,side,approved,removed_at,assigned_role,last_seen').eq('id',pid).maybeSingle(),
+      supabase.from('players').select('id,nickname,side,approved,removed_at,assigned_role,last_seen').eq('session_id',sid).is('removed_at',null),
       supabase.from('matches').select('map_id,map_mode,blue_bans,red_bans,global_bans').eq('session_id',sid).order('number',{ascending:false}).limit(1).maybeSingle(),
       supabase.from('competitive_drafts').select('match_number').eq('session_id',sid).maybeSingle()
     ]);
@@ -73,9 +73,9 @@ function Play(){
     if(!supabase||!session||!sid)return;
     const limit=session.phase==='map_vote'?1:Number(session.phase_state.vote_limit||2);
     const next=session.phase==='map_vote'?[id]:selected.includes(id)?selected.filter(x=>x!==id):[...selected,id];
-    if(next.length>limit){setNote('You can select up to '+limit+' heroes.');return;}
+    if(next.length>limit){setNote('Можно выбрать не более '+limit+' героев.');return;}
     const {error:voteError}=await supabase.rpc('submit_vote',{p_session:sid,p_picks:next});
-    if(voteError)setNote(voteError.message);else{setSelected(next);setNote('Vote saved.');}
+    if(voteError)setNote(voteError.message);else{setSelected(next);setNote('Голос сохранён.');}
   };
   if(!supabase)return <main className="center">Сайт не настроен.</main>;
   if(!sid||!pid)return <main className="center">Откройте ссылку приглашения своей команды.</main>;

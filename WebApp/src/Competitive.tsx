@@ -3,7 +3,7 @@ import {supabase} from './client';
 import './competitive.css';
 
 type Side='blue'|'red';
-type Player={id:string;nickname:string;side:Side;assigned_role?:string|null};
+type Player={id:string;nickname:string;side:Side;assigned_role?:string|null;last_seen?:string|null};
 type MapItem={id:string;name_ru:string;name_en:string;mode:string;image_url:string|null;voting_mode_group:string|null};
 type HeroItem={id:string;name_ru:string;name_en:string;role:string;image_url:string|null};
 type Draft={session_id:string;match_number:number;phase:string;phase_version:number;deadline:string|null;paused_remaining:number|null;state:Record<string,unknown>;settings:Record<string,unknown>};
@@ -116,6 +116,7 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
   if(error)setMessage(error.message);else setRoster({...roster,[role]:next});
  };
  const hero=(id:string|null)=>heroes.find(x=>x.id===id);
+ const online=(player:Player)=>!!player.last_seen&&Date.now()-Date.parse(player.last_seen)<35000;
  const renderMap=(id:string,clickable:boolean)=>{
   const item=maps.find(x=>x.id===id),votes=snapshot?.mapVotes[id]||0;
   return <button key={id} type="button" className={'draft-map-card '+(picks[0]===id&&clickable?'selected':'')} disabled={!clickable||myReady||left===0||busy} onClick={()=>chooseMap(id)}>
@@ -133,7 +134,8 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
  const lobby=state.lobbyBan as {heroId:string}|null|undefined;
  return <main className="competitive">
   <header className="draft-header"><div className="draft-brand">OW <b>MIX MANAGER</b></div><div>{sessionName} <small>МАТЧ #{d.match_number}</small></div><div className={'draft-self '+me.side}>{me.nickname} · {me.side==='blue'?'СИНИЕ':'КРАСНЫЕ'}</div></header>
-  <div className="draft-shell"><aside className="draft-roster blue"><h2>СИНЯЯ КОМАНДА</h2>{players.filter(p=>p.side==='blue').map(p=><div key={p.id}>{p.nickname}<small>{roleLabels[p.assigned_role||'']||''}</small></div>)}</aside>
+  <details className="draft-mobile-roster"><summary>Состав моей команды</summary>{players.filter(p=>p.side===me.side).map(p=><div key={p.id}><i className={online(p)?'online':'offline'}/>{p.nickname} · {roleLabels[p.assigned_role||'']||'роль не назначена'}</div>)}</details>
+  <div className="draft-shell"><aside className="draft-roster blue"><h2>СИНЯЯ КОМАНДА</h2>{players.filter(p=>p.side==='blue').map(p=><div key={p.id}><i className={online(p)?'online':'offline'}/>{p.nickname}<small>{roleLabels[p.assigned_role||'']||''}</small></div>)}</aside>
   <section className="draft-stage"><div className="draft-kicker">СОРЕВНОВАТЕЛЬНЫЙ ДРАФТ · {labels[d.phase]||d.phase}</div><h1>{labels[d.phase]||d.phase}</h1>
   {d.deadline||d.paused_remaining!==null?<div className={'draft-timer '+(left<=5?'urgent':'')}>{String(Math.floor(left/60)).padStart(2,'0')}:{String(left%60).padStart(2,'0')}</div>:null}
   {selectedMap&&d.phase!=='MapVoting'&&(d.phase!=='MapResult'||revealDone)&&<div className="draft-selected-map"><img src={asset(selectedMap.image_url)} alt=""/><div><small>ВЫБРАННАЯ КАРТА</small><strong>{selectedMap.name_ru}</strong><span>{modeLabels[selectedMap.mode]||selectedMap.mode}</span></div></div>}
@@ -153,7 +155,7 @@ export default function Competitive({sid,pid,sessionName,players,me}:{sid:string
   {d.phase==='DraftCompleted'&&<div className="draft-final"><h2>МАТЧ ГОТОВ</h2><div className="draft-ban-grid">{standard.map(x=><div key={x.slot} className={x.side}>#{x.slot} · {x.heroId?hero(x.heroId)?.name_ru:'—'}</div>)}</div>{lobby?.heroId&&<p>Бан лобби: {hero(lobby.heroId)?.name_ru}</p>}<div className="draft-final-rosters"><section><h3>СИНИЕ</h3>{players.filter(p=>p.side==='blue').map(p=><div key={p.id}>{p.nickname} · {roleLabels[p.assigned_role||'']||'роль не назначена'}</div>)}</section><section><h3>КРАСНЫЕ</h3>{players.filter(p=>p.side==='red').map(p=><div key={p.id}>{p.nickname} · {roleLabels[p.assigned_role||'']||'роль не назначена'}</div>)}</section></div><p>Ожидание администратора</p></div>}
   {d.phase==='Cancelled'&&<p>Администратор отменил драфт.</p>}
   {message&&<p className="draft-error" role="alert">{message}</p>}
-  </section><aside className="draft-roster red"><h2>КРАСНАЯ КОМАНДА</h2>{players.filter(p=>p.side==='red').map(p=><div key={p.id}>{p.nickname}<small>{roleLabels[p.assigned_role||'']||''}</small></div>)}</aside></div>
+  </section><aside className="draft-roster red"><h2>КРАСНАЯ КОМАНДА</h2>{players.filter(p=>p.side==='red').map(p=><div key={p.id}><i className={online(p)?'online':'offline'}/>{p.nickname}<small>{roleLabels[p.assigned_role||'']||''}</small></div>)}</aside></div>
   <details className="draft-profile"><summary>Мой набор предпочитаемых героев</summary><div className="draft-role-tabs">{(['Tank','Damage','Support'] as const).map(role=><button key={role} className={rosterRole===role?'active':''} onClick={()=>setRosterRole(role)}>{roleLabels[role]}</button>)}</div><p>Выберите до трёх героев. Первый будет предложен в драфте.</p>{renderHeroGrid(id=>void saveRoster(rosterRole,id),roster[rosterRole]||[],false,rosterRole)}</details>
  </main>;
 }
