@@ -41,5 +41,17 @@ begin
  d:=public.advance_competitive_draft(s,true);
  if d.phase<>'DraftCompleted' then raise exception 'completion failed'; end if;
  if (select count(*) from public.match_participants mp join public.matches m on m.id=mp.match_id where m.session_id=s)<>12 then raise exception 'participants lost'; end if;
- raise notice 'Competitive flow passed: %, %',d.state->>'mapWinner',d.state->'globalBans';
+ update public.sessions set match_number=match_number+1,phase='waiting',phase_state='{}'::jsonb
+ where id=s;
+ d:=public.start_competitive_draft(s,true,'MapVoting');
+ if d.match_number<>2 or d.state ?| array['heroBans','lobbyBan','globalBans','mapWinner'] then
+  raise exception 'new match retained old draft results: %',d.state;
+ end if;
+ if (select count(*) from public.competitive_ballots where session_id=s and match_number=2)<>0 then
+  raise exception 'new match retained old ballots';
+ end if;
+ if (select count(*) from public.matches where session_id=s and number=1)<>1 then
+  raise exception 'previous match history was lost';
+ end if;
+ raise notice 'Competitive flow and new-match reset passed for session %',s;
 end $$;

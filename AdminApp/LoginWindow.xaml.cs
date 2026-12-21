@@ -21,8 +21,10 @@ public partial class LoginWindow : Window
         SignInForm.Visibility = Visibility.Visible;
         RegisterAction.Visibility = Visibility.Collapsed;
         SignInAction.Visibility = Visibility.Visible;
-        SignInTab.Background = System.Windows.Media.Brushes.SteelBlue;
+        SignInTab.Background = (System.Windows.Media.Brush)Application.Current.Resources["Accent"];
+        SignInTab.Foreground = System.Windows.Media.Brushes.Black;
         RegisterTab.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(40, 51, 64));
+        RegisterTab.Foreground = System.Windows.Media.Brushes.White;
         SignInEmail.Focus();
     }
     public void SwitchToSignIn(string message)
@@ -44,15 +46,17 @@ public partial class LoginWindow : Window
         RegisterForm.Visibility = Visibility.Visible;
         SignInAction.Visibility = Visibility.Collapsed;
         RegisterAction.Visibility = Visibility.Visible;
-        RegisterTab.Background = System.Windows.Media.Brushes.SteelBlue;
+        RegisterTab.Background = (System.Windows.Media.Brush)Application.Current.Resources["Accent"];
+        RegisterTab.Foreground = System.Windows.Media.Brushes.Black;
         SignInTab.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(40, 51, 64));
+        SignInTab.Foreground = System.Windows.Media.Brushes.White;
         RegisterEmail.Focus();
     }
 
     async void SignIn(object sender, RoutedEventArgs e)
     {
         if (!ValidEmail(SignInEmail.Text) || string.IsNullOrEmpty(SignInPassword.Password))
-        { SetMessage("Введите правильный email и пароль."); return; }
+        { SetMessage("Enter a valid email and password."); return; }
         Email = SignInEmail.Text.Trim();
         Password = SignInPassword.Password;
         IsRegistration = false;
@@ -63,9 +67,9 @@ public partial class LoginWindow : Window
     async void Register(object sender, RoutedEventArgs e)
     {
         if (!ValidEmail(RegisterEmail.Text) || RegisterPassword.Password.Length < 6)
-        { SetMessage("Введите правильный email и пароль не короче 6 символов."); return; }
+        { SetMessage("Enter a valid email and a password of at least 6 characters."); return; }
         if (RegisterPassword.Password != ConfirmPassword.Password)
-        { SetMessage("Пароли не совпадают."); return; }
+        { SetMessage("Passwords do not match."); return; }
         Email = RegisterEmail.Text.Trim();
         Password = RegisterPassword.Password;
         IsRegistration = true;
@@ -76,7 +80,7 @@ public partial class LoginWindow : Window
     async void Resend(object sender, RoutedEventArgs e)
     {
         if (!ValidEmail(SignInEmail.Text))
-        { SetMessage("Сначала введите email."); return; }
+        { SetMessage("Enter your email first."); return; }
         Email = SignInEmail.Text.Trim();
         IsRegistration = false;
         IsResend = true;
@@ -90,14 +94,14 @@ public partial class LoginWindow : Window
         RegisterForm.IsEnabled = false;
         SignInAction.IsEnabled = false;
         RegisterAction.IsEnabled = false;
-        SetMessage("Подключение…", false);
+        SetMessage("Connecting…", false);
         try
         {
             if (await Submit(this)) DialogResult = true;
         }
         catch
         {
-            SetMessage("Не удалось подключиться. Проверьте интернет-соединение.");
+            SetMessage("Cannot connect. Check your internet connection.");
         }
         finally
         {

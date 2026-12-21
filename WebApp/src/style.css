@@ -13,3 +13,8 @@
 .vote-results>div{display:flex;justify-content:space-between;padding:9px 14px;border-bottom:1px solid #303844}
 .vote-results strong{color:#94bce9}
 @media(max-width:480px){.summary-bans{grid-template-columns:1fr}}
+.join{background:radial-gradient(ellipse at 50% 20%,#263a4d,#101820 72%)}
+.join>.brand{color:#ffad52}
+.join-card{background:#1b2938;border-color:#42566a}
+.join-card button{background:#f99e1a;color:#101820}
+.join input:focus{border-color:#f99e1a}

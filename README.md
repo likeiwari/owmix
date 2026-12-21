@@ -1,45 +1,45 @@
 # OW Mix Manager
 
-Админ-панель Windows (.NET 8 WPF) и сайт игроков (React) для соревновательного драфта сообщества Overwatch. Существующие сессии, ссылки приглашений и ручные режимы голосования сохранены. Новый основной сценарий запускается кнопкой **«НАЧАТЬ ДРАФТ»**: карты → результат → предпочитаемые герои → баны → результат → конфигурация матча.
+OW Mix Manager includes a Windows administrator app (.NET 8 WPF), a React player site, and a Supabase backend. The main **Start Draft** action runs map voting, map reveal, preferred hero selection, hero ban voting, ban reveal, and the final match screen. Separate map-only and ban-only actions remain available.
 
-## Адреса
+## Live links
 
-- Сайт: https://likeiwari.github.io/owmix/
-- Репозиторий: https://github.com/likeiwari/owmix
-- Сервер: существующий проект Supabase, указанный в настройках приложения.
+- Player site: https://likeiwari.github.io/owmix/
+- Repository: https://github.com/likeiwari/owmix
+- Backend: the existing Supabase project configured in the app.
 
-## Обновление существующей базы
+## Database
 
-Если прежний `Database/upgrade_after_setup.sql` уже выполнялся, вставьте в SQL Editor **один файл** `Database/upgrade_competitive.sql`. Он содержит миграции 008–010 в одной транзакции. Старый `upgrade_after_setup.sql` повторно выполнять не нужно.
+The existing production database has already received `Database/upgrade_competitive.sql`. It applies migrations 008–010 in one transaction:
 
-Отдельные миграции внутри пакета:
+1. `008_catalog.sql`: 55 heroes and 65 maps, preserving existing enabled flags and statistics.
+2. `009_competitive_draft.sql`: draft tables, RLS, profiles, and vote submission functions.
+3. `010_competitive_resolution.sql`: authoritative results, admin controls, and automatic transitions.
 
-1. `Database/migrations/008_catalog.sql` — каталог 55 героев и 65 карт; существующие флаги `enabled`, статистика и записи матчей сохраняются.
-2. `Database/migrations/009_competitive_draft.sql` — новые таблицы, политики RLS и функции приема голосов.
-3. `Database/migrations/010_competitive_resolution.sql` — подсчет результатов, управление и автоматические переходы.
-
-Миграция 005 должна быть уже применена: она создает `pg_cron` задачу `ow-mix-finalize-expired` с вызовом `process_expired_phases()` каждые пять секунд. Миграция 010 обновляет эту функцию. Проверьте ее наличие:
+Migration 005 installs the `ow-mix-finalize-expired` `pg_cron` job. Check that it is still active with:
 
 ```sql
-select jobname,schedule,command from cron.job where jobname='ow-mix-finalize-expired';
+select jobname, schedule, command from cron.job where jobname = 'ow-mix-finalize-expired';
 ```
 
-Нельзя повторно выполнять `Database/setup.sql` на существующей базе. Миграции не удаляют таблицы, профили, сессии или историю.
+Do not rerun `Database/setup.sql` on an existing database. Existing sessions and match history are preserved.
 
-## Сборка приложения
+## Administrator app
+
+Build a self-contained executable on Windows:
 
 ```powershell
-$env:DOTNET_CLI_HOME=(Get-Location).Path
+$env:DOTNET_CLI_HOME = (Get-Location).Path
 dotnet publish AdminApp/AdminApp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o AdminApp/publish
 ```
 
-Запустите `AdminApp/publish/AdminApp.exe`. Зарегистрируйтесь или войдите через Supabase Auth, создайте сессию, скопируйте ссылки команд и нажмите **«НАЧАТЬ ДРАФТ»**. Для каждого игрока можно назначить роль в основном окне. Настройки длительности, штрафа предпочитаемому герою, пятого бана, а также доступность карт, режимов и героев сохраняются в Supabase по сессии.
+Run `AdminApp/publish/AdminApp.exe`. Sign in with Supabase Auth, create or restore a session, copy the team invitation links, and select **Start Draft**. The Draft, Rules, Catalog, and Session tabs keep frequent actions on the main screen. Session rules and catalog availability are stored in Supabase.
 
-В `AdminApp/appsettings.json` или в окне «Настройки» задаются `SupabaseUrl`, `SupabaseAnonKey` и `SiteUrl`. Ключ `sb_secret_...` не нужен и никогда не должен попадать в EXE, сайт или репозиторий. Пример — `AdminApp/appsettings.example.json`.
+Connection settings are stored in `AdminApp/appsettings.json` or the app's Settings screen. Use `SupabaseUrl`, `SupabaseAnonKey`, and `SiteUrl`. The `sb_secret_...` key must never be embedded in the executable, website, or repository. See `AdminApp/appsettings.example.json`.
 
-## Сайт
+## Player site
 
-Сайт развертывается GitHub Actions при обновлении `main`. Для локальной сборки:
+GitHub Actions builds and deploys the site when `main` changes. For a local build:
 
 ```powershell
 cd WebApp
@@ -47,14 +47,14 @@ npm install
 npm run build
 ```
 
-Vite использует базовый путь репозитория `/${repo}/`, а React — маршруты после `#`. Игрок открывает командную ссылку, вводит ник, входит анонимно, сохраняет личный ID после перезагрузки и видит драфт в реальном времени. Секреты Supabase на сайт не передаются.
+Vite uses the repository-specific base path and React uses hash routes. Each player opens a team link, enters an in-game name, signs in anonymously, and keeps their player identity after a refresh. The site receives draft updates through Supabase Realtime and polling recovery.
 
-## Правила и проверки
+## Rules and checks
 
-- [Подтвержденные правила, даты патчей и допущения](Documentation/CompetitiveDraftRules.md)
-- [Отчет по каталогу и отсутствующим изображениям](Documentation/CatalogValidation.md)
-- SQL-проверки: `Tests/competitive_flow.sql`, `Tests/competitive_algorithms.sql`, `Tests/competitive_security.sql`.
+- [Official rules, dates, and implementation assumptions](Documentation/CompetitiveDraftRules.md)
+- [Catalog validation and missing image report](Documentation/CatalogValidation.md)
+- SQL tests: `Tests/competitive_flow.sql`, `Tests/competitive_algorithms.sql`, and `Tests/competitive_security.sql`.
 
-В текущем репозитории до этого обновления не было таблиц общего профиля между сессиями, командного баланса, рангов и таймеров ожидания. Обновление не удаляет такие данные, если они находятся в отдельной системе, но автоматическое объединение с ней требует ее схемы и API.
+The original repository did not contain cross-session player profiles, team balancing, ranks, or checkout timers. The separate `CustomGameBalancer` application supplies the desktop color and layout reference; this repository does not alter its data or balancing engine.
 
-Изображения героев и карт сохранены локально. Перед публичным распространением проверьте права на повторное использование изображений Blizzard; ссылки на источники записаны в каталоге. У Серенцы и пяти сезонных вариантов нет подтвержденного превью, и они отключены для стандартного голосования.
+Hero and map images are local website assets. Review Blizzard image redistribution rights before wider public distribution. Serenza and five seasonal map variants lack verified previews and are excluded from standard voting.
