@@ -32,7 +32,7 @@ public partial class MainWindow : Window
         url = (Environment.GetEnvironmentVariable("OW_SUPABASE_URL") ?? url)?.TrimEnd('/');
         key = Environment.GetEnvironmentVariable("OW_SUPABASE_ANON_KEY") ?? key;
         site = (Environment.GetEnvironmentVariable("OW_SITE_URL") ?? site)?.TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(site)) site = null;
+        if (string.IsNullOrWhiteSpace(site)) site = "https://likeiwari.github.io/owmix";
         Connection.Text = url != null && key != null ? "● Supabase configured" : "● Configure Supabase";
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         timer.Tick += (_, _) => RenderTimer();
