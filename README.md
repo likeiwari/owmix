@@ -1,20 +1,34 @@
-# OW Mix Draft
+﻿# OW Mix Draft
 
-Платформа для проведения миксов Overwatch: WPF-приложение администратора и сайт игроков синхронизируются через Supabase.
+OW Mix Draft — настольная панель администратора (.NET 8 WPF) и сайт игроков (React) для голосования за карты и слепого голосования за баны героев. Данные и таймеры хранятся в Supabase PostgreSQL; сайт получает изменения через Supabase Realtime и периодически восстанавливает состояние при обрыве связи.
 
-## Состав проекта
+## Рабочие адреса
 
-- `AdminApp` — .NET 8 WPF/MVVM клиент администратора.
-- `WebApp` — React, TypeScript, Vite, hash routing и Supabase Realtime.
-- `Backend` — Supabase Edge Functions с проверками доступа и RPC.
-- `Database` — миграции PostgreSQL, RLS и серверные операции.
-- `Shared` — общие игровые каталоги (JSON).
-- `Documentation` — установка и запуск.
+- Сайт игроков: https://likeiwari.github.io/owmix/
+- Исходный код и GitHub Actions: https://github.com/likeiwari/owmix
+- Один исполняемый файл Windows после сборки: `AdminApp/publish/AdminApp.exe`
 
-## Запуск
+## Установка базы
 
-Создайте проект Supabase, выполните `Database/migrations/001_initial.sql`, `Database/seed_catalog.sql` и `Database/migrations/002_map_voting.sql`, установите функции из `Backend/functions`, задайте `SUPABASE_URL` и публичный `SUPABASE_ANON_KEY` через шаблоны `.env.example` и `AdminApp/appsettings.example.json`. Секреты service role храните только в Supabase secrets.
+В новом проекте Supabase выполните `Database/setup.sql` в SQL Editor. Он включает схему, RLS, каталог, серверные функции, автоматическое завершение фаз и публичное состояние сессии. В Authentication включите Email/Password для администратора и Anonymous sign-ins для игроков.
 
-Веб: `cd WebApp; npm install; npm run dev`. Администратор: `dotnet run --project AdminApp`. Публикация Pages выполняется workflow в `.github/workflows/pages.yml`.
+Если база уже настроена предыдущими SQL-файлами, выполните только `Database/migrations/007_fix_hero_finalize.sql`. Эта миграция исправляет ошибку, из-за которой фаза банов героев не завершалась автоматически. Не запускайте `setup.sql` повторно на существующей базе.
 
-Подробности: [инструкция установки](Documentation/Setup.md). Для полнофункционального использования необходимо развернуть Supabase-проект и Edge Functions.
+## Запуск администратора
+
+Установите .NET 8 SDK и выполните:
+
+```powershell
+$env:DOTNET_CLI_HOME=(Get-Location).Path
+dotnet publish AdminApp/AdminApp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o AdminApp/publish
+```
+
+Запустите `AdminApp/publish/AdminApp.exe`, нажмите **Sign In / Restore** и войдите в подтверждённый аккаунт Supabase. **Create Session** создаёт сессию; **Copy Blue Link** и **Copy Red Link** копируют ссылки команд. Данные Supabase и адрес сайта уже заданы для текущего проекта; их можно изменить через Settings. Приложение восстанавливает последнюю активную сессию после повторного входа.
+
+## Сайт
+
+В папке `WebApp` выполните `npm install` и `npm run dev` для локальной разработки. GitHub Actions собирает и публикует сайт при отправке изменений в `main`. Маршруты используют `#`, поэтому работают на GitHub Pages без серверного роутинга. Публичный ключ Supabase можно размещать в клиенте; секретный ключ нельзя добавлять в репозиторий или EXE.
+
+## Реализовано и ограничения
+
+Работают регистрация и вход администратора, сессии и ссылки команд, анонимное присоединение игроков, RLS, голосование за карты и слепые баны героев, сохранение голосов, серверный таймер, автоматическое завершение по времени, общая сводка матча, переход к следующему матчу, управление игроками и ссылками. Режимы последовательного голосования, общего голосования и капитанов, полная настройка правил, полные каталоги с изображениями, статистика и экспорт пока не реализованы. Не используйте эти режимы как готовые функции.
