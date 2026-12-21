@@ -60,8 +60,21 @@ public partial class MainWindow : Window
         if (jwt != null) return;
         var dialog = new LoginWindow { Owner = this };
         if (dialog.ShowDialog() != true) return;
+        if (dialog.IsRegistration)
+        {
+            using var signup = await Request("POST", "/auth/v1/signup", new { email = dialog.Email, password = dialog.Password });
+            if (!signup.RootElement.TryGetProperty("access_token", out var token) || token.ValueKind != JsonValueKind.String)
+            {
+                MessageBox.Show("Account created. Check your email and confirm the address, then choose Sign in.", "Confirm your email");
+                return;
+            }
+            jwt = token.GetString();
+        }
+        else
+        {
         using var result = await Request("POST", "/auth/v1/token?grant_type=password", new { email = dialog.Email, password = dialog.Password });
         jwt = result.RootElement.GetProperty("access_token").GetString();
+        }
         using var user = await Request("GET", "/auth/v1/user");
         adminId = user.RootElement.GetProperty("id").GetString();
     }
