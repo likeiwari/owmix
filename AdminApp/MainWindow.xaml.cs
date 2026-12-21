@@ -61,42 +61,87 @@ public partial class MainWindow : Window
         return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
     }
     async Task Guard(Func<Task> work) { try { await work(); } catch (Exception ex) { MessageBox.Show(ex.Message, "OW Mix Draft", MessageBoxButton.OK, MessageBoxImage.Warning); } }
-    async Task Login()
+    Task Login(bool openRegistration = false)
     {
-        if (jwt != null) return;
+        if (jwt != null) return Task.CompletedTask;
         var dialog = new LoginWindow { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-        var confirmationUrl = (site ?? "https://likeiwari.github.io/owmix") + "/?email-confirmed=1";
-        var redirect = "?redirect_to=" + Uri.EscapeDataString(confirmationUrl);
-        if (dialog.IsResend)
+        if (openRegistration) dialog.OpenRegistration();
+        dialog.Submit = async form =>
         {
-            using var resend = await Request("POST", "/auth/v1/resend" + redirect, new { type = "signup", email = dialog.Email });
-            MessageBox.Show("A new confirmation email was requested. Open the newest message, then sign in.", "Confirmation email");
-            return;
-        }
-        if (dialog.IsRegistration)
-        {
-            using var signup = await Request("POST", "/auth/v1/signup" + redirect, new { email = dialog.Email, password = dialog.Password });
-            if (!signup.RootElement.TryGetProperty("access_token", out var token) || token.ValueKind != JsonValueKind.String)
+            try
             {
-                MessageBox.Show("Account created. Check your email and confirm the address, then choose Sign in.", "Confirm your email");
-                return;
+                var confirmationUrl = (site ?? "https://likeiwari.github.io/owmix") + "/?email-confirmed=1";
+                var redirect = "?redirect_to=" + Uri.EscapeDataString(confirmationUrl);
+                if (form.IsResend)
+                {
+                    using var resend = await Request("POST", "/auth/v1/resend" + redirect, new { type = "signup", email = form.Email });
+                    form.SetMessage("Confirmation email requested. Check your inbox and spam folder.", false);
+                    return false;
+                }
+                if (form.IsRegistration)
+                {
+                    using var signup = await Request("POST", "/auth/v1/signup" + redirect, new { email = form.Email, password = form.Password });
+                    if (!signup.RootElement.TryGetProperty("access_token", out var token) || token.ValueKind != JsonValueKind.String)
+                    {
+                        form.SwitchToSignIn("Check your email to confirm the account, then sign in. Already registered? Use your existing password.");
+                        return false;
+                    }
+                    jwt = token.GetString();
+                }
+                else
+                {
+                    using var result = await Request("POST", "/auth/v1/token?grant_type=password", new { email = form.Email, password = form.Password });
+                    jwt = result.RootElement.GetProperty("access_token").GetString();
+                }
+                using var user = await Request("GET", "/auth/v1/user");
+                adminId = user.RootElement.GetProperty("id").GetString();
+                await RestoreLatestSession();
+                return true;
             }
-            jwt = token.GetString();
-        }
-        else
+            catch (Exception ex)
+            {
+                jwt = null;
+                adminId = null;
+                form.SetMessage(FriendlyAuthError(ex));
+                return false;
+            }
+        };
+        dialog.ShowDialog();
+        return Task.CompletedTask;
+    }
+    static string FriendlyAuthError(Exception ex)
+    {
+        if (ex is HttpRequestException or TaskCanceledException)
+            return "Cannot reach Supabase. Check your internet connection and try again.";
+        try
         {
-        using var result = await Request("POST", "/auth/v1/token?grant_type=password", new { email = dialog.Email, password = dialog.Password });
-        jwt = result.RootElement.GetProperty("access_token").GetString();
+            using var error = JsonDocument.Parse(ex.Message);
+            var root = error.RootElement;
+            var code = root.TryGetProperty("error_code", out var value) ? value.GetString() : "";
+            return code switch
+            {
+                "invalid_credentials" => "Email or password is incorrect. If you have no account, choose Register.",
+                "email_not_confirmed" => "Confirm your email before signing in. Use Resend confirmation email if needed.",
+                "user_already_exists" => "An account with this email already exists. Sign in instead.",
+                "signup_disabled" => "Registration is disabled in this Supabase project.",
+                "email_address_invalid" => "Enter a valid email address.",
+                "weak_password" => "Choose a stronger password.",
+                "over_email_send_rate_limit" => "Too many emails requested. Wait a few minutes before trying again.",
+                "over_request_rate_limit" => "Too many attempts. Wait a few minutes before trying again.",
+                _ => "Authentication failed. Check your details and try again."
+            };
         }
-        using var user = await Request("GET", "/auth/v1/user");
-        adminId = user.RootElement.GetProperty("id").GetString();
-        await RestoreLatestSession();
+        catch { return "Authentication failed. Check your details and try again."; }
     }
     async void Restore_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         if (jwt == null) await Login();
         else await RestoreLatestSession();
+    });
+    async void Register_Click(object sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (jwt != null) throw new Exception("You are already signed in.");
+        await Login(true);
     });
     async Task RestoreLatestSession()
     {
