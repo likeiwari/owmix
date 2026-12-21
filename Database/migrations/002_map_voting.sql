@@ -75,3 +75,6 @@ revoke all on function public.start_map_vote(uuid) from public;
 revoke all on function public.finish_map_vote(uuid) from public;
 grant execute on function public.start_map_vote(uuid) to authenticated;
 grant execute on function public.finish_map_vote(uuid) to authenticated;
+
+-- Ballots may only be changed through submit_vote, which validates the phase and candidate pool.
+revoke insert, update, delete on public.votes from public, anon, authenticated;
