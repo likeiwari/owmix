@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -22,6 +23,8 @@ public partial class MainWindow : Window
     bool connectionsLocked;
     bool competitiveActive;
     string? loadedSettingsSession;
+    CancellationTokenSource? realtimeToken;
+    string? realtimeSession;
     sealed record PlayerEntry(string Id, string Nickname, bool Approved, string? Role, bool Online)
     {
         public override string ToString() => (Online ? "● " : "○ ") + (Approved ? "" : "[ОЖИДАЕТ] ") + Nickname + (Role == null ? "" : " · " + Role);
@@ -53,6 +56,7 @@ public partial class MainWindow : Window
         var refresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         refresh.Tick += async (_, _) => await LoadSession();
         refresh.Start();
+        Closed += (_, _) => StopRealtime();
     }
     async Task<JsonDocument> Request(string method, string path, object? body = null)
     {
@@ -365,6 +369,7 @@ public partial class MainWindow : Window
     {
         await Update(new { active = false, phase = "ended", ended_at = DateTimeOffset.UtcNow }, "Session ended");
         sessionId = null; sessionCode = null; blueToken = null; redToken = null;
+        StopRealtime();
         blueLink = null; redLink = null;
         CurrentSession.Text = "Create or restore a session";
         Phase.Text = "ENDED";
@@ -377,6 +382,7 @@ public partial class MainWindow : Window
         using var _ = await Request("DELETE", "/rest/v1/sessions?id=eq." + sessionId);
         Log("Session deleted");
         sessionId = null; sessionCode = null; blueToken = null; redToken = null;
+        StopRealtime();
         blueLink = null; redLink = null;
         CurrentSession.Text = "Create or restore a session";
         Phase.Text = "";
@@ -390,6 +396,7 @@ public partial class MainWindow : Window
         {
             using var result = await Request("GET", "/rest/v1/sessions?id=eq." + sessionId + "&select=phase,timer_deadline,timer_remaining,timer_paused,connection_locked,match_number");
             if (result.RootElement.GetArrayLength() == 0) return;
+            EnsureRealtime();
             var s = result.RootElement[0];
             Phase.Text = s.GetProperty("phase").GetString()?.ToUpperInvariant();
             paused = s.GetProperty("timer_paused").GetBoolean();
@@ -528,4 +535,88 @@ public partial class MainWindow : Window
         Timer.Text = $"{n / 60:00}:{n % 60:00}";
     }
     void Log(string value) => History.Items.Insert(0, DateTime.Now.ToString("HH:mm:ss") + "  " + value);
+    void StopRealtime()
+    {
+        realtimeToken?.Cancel();
+        realtimeToken?.Dispose();
+        realtimeToken = null;
+        realtimeSession = null;
+    }
+    void EnsureRealtime()
+    {
+        if (sessionId == null || jwt == null || url == null || key == null) return;
+        if (realtimeSession == sessionId && realtimeToken != null) return;
+        StopRealtime();
+        realtimeSession = sessionId;
+        realtimeToken = new CancellationTokenSource();
+        _ = RealtimeLoop(sessionId, realtimeToken.Token);
+    }
+    async Task RealtimeLoop(string sid, CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                using var socket = new ClientWebSocket();
+                socket.Options.SetRequestHeader("Authorization", "Bearer " + jwt);
+                var websocketUrl = url!.Replace("https://", "wss://") + "/realtime/v1/websocket?apikey=" + Uri.EscapeDataString(key!) + "&vsn=1.0.0";
+                await socket.ConnectAsync(new Uri(websocketUrl), token);
+                var topic = "realtime:admin-" + sid;
+                await SendRealtime(socket, new
+                {
+                    topic,
+                    @event = "phx_join",
+                    payload = new
+                    {
+                        config = new
+                        {
+                            postgres_changes = new object[]
+                            {
+                                new { @event = "*", schema = "public", table = "competitive_drafts", filter = "session_id=eq." + sid },
+                                new { @event = "*", schema = "public", table = "players", filter = "session_id=eq." + sid }
+                            }
+                        },
+                        access_token = jwt
+                    },
+                    @ref = "1"
+                }, token);
+                using var heartbeat = new PeriodicTimer(TimeSpan.FromSeconds(25));
+                var heartbeatTask = Task.Run(async () =>
+                {
+                    var reference = 2;
+                    try
+                    {
+                        while (await heartbeat.WaitForNextTickAsync(token))
+                            await SendRealtime(socket, new { topic = "phoenix", @event = "heartbeat", payload = new { }, @ref = (reference++).ToString() }, token);
+                    }
+                    catch (OperationCanceledException) { }
+                }, token);
+                var buffer = new byte[16384];
+                while (socket.State == WebSocketState.Open && !token.IsCancellationRequested)
+                {
+                    using var message = new MemoryStream();
+                    WebSocketReceiveResult result;
+                    do
+                    {
+                        result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
+                        if (result.MessageType == WebSocketMessageType.Close) break;
+                        message.Write(buffer, 0, result.Count);
+                    } while (!result.EndOfMessage);
+                    if (result.MessageType == WebSocketMessageType.Close) break;
+                    if (Encoding.UTF8.GetString(message.ToArray()).Contains("\"event\":\"postgres_changes\"", StringComparison.Ordinal))
+                        _ = Dispatcher.BeginInvoke(new Action(async () => await LoadSession()));
+                }
+                heartbeat.Dispose();
+                try { await heartbeatTask.WaitAsync(TimeSpan.FromSeconds(1)); } catch { }
+            }
+            catch (OperationCanceledException) { break; }
+            catch { /* The polling path remains active while Realtime reconnects. */ }
+            try { await Task.Delay(TimeSpan.FromSeconds(3), token); } catch (OperationCanceledException) { break; }
+        }
+    }
+    static Task SendRealtime(ClientWebSocket socket, object payload, CancellationToken token)
+    {
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
+        return socket.SendAsync(bytes.AsMemory(), WebSocketMessageType.Text, true, token).AsTask();
+    }
 }
