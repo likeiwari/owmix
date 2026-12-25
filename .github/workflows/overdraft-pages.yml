@@ -1,6 +1,7 @@
 name: Deploy compiled Overdraft frontend
 
 on:
+  workflow_dispatch:
   repository_dispatch:
     types: [publish_overdraft]
 
